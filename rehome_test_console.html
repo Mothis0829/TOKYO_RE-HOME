@@ -1,0 +1,2081 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokyo Re:Home Test Console</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --line: #e4e7ec; --text: #1d2433; --mut: #6b7385;
+    --acc: #2f6fde; --acc-soft: #eaf1fd; --ok: #11804a; --ok-soft: #e7f6ee;
+    --warn: #9a6700; --warn-soft: #fff6dc; --err: #c8352c; --err-soft: #fdecea;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "Inter", system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", "Microsoft YaHei", sans-serif;
+         margin: 0; color: var(--text); background: var(--bg); font-size: 14px; line-height: 1.5; }
+
+  /* ---------- header ---------- */
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 24px 0;
+           position: sticky; top: 0; z-index: 1000; box-shadow: var(--shadow); }
+  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  header h1::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--acc); display: inline-block; }
+  .testTag { font: 600 10.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; color: var(--warn);
+             background: var(--warn-soft); border: 1px dashed #e2b93b; padding: 4px 7px; border-radius: 5px; }
+  #who { font-size: 12.5px; color: var(--mut); background: #f2f4f7; padding: 4px 10px; border-radius: 20px; }
+  #who b { color: var(--text); font-weight: 600; }
+  #langSel { width: auto; padding: 5px 8px; border-radius: 8px; }
+  nav { display: flex; gap: 2px; flex-wrap: wrap; width: 100%; margin-top: 10px; }
+  nav button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 9px 12px 10px;
+               cursor: pointer; font: inherit; color: var(--mut); font-weight: 500; }
+  nav button:hover { color: var(--text); }
+  nav button.on { color: var(--acc); border-bottom-color: var(--acc); }
+  .badge { background: var(--err); color: #fff; border-radius: 10px; padding: 0 6px; font-size: 11px; margin-left: 5px; font-weight: 600; }
+
+  /* ---------- layout ---------- */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; padding: 20px 24px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  section.tab { display: none; } section.tab.on { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .card h2 { font-size: 15px; margin: 0 0 6px; font-weight: 650; }
+  .card h3 { font-size: 14px; margin: 18px 0 4px; font-weight: 650; }
+  .hint { color: var(--mut); font-size: 12.5px; margin: 2px 0 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 14px; }
+  .full { grid-column: 1 / -1; }
+
+  /* ---------- form ---------- */
+  label { display: block; font-size: 12px; color: var(--mut); margin-bottom: 4px; font-weight: 500; }
+  input, select, textarea { width: 100%; padding: 7px 10px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit;
+                            background: #fff; color: var(--text); transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
+  input[type=file] { padding: 6px; background: #fafbfc; }
+  textarea { min-height: 64px; resize: vertical; }
+
+  /* ---------- buttons ---------- */
+  button.btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--acc); background: var(--acc); color: #fff;
+               cursor: pointer; font: inherit; font-weight: 550; margin: 12px 8px 0 0; transition: filter .15s, background .15s; }
+  button.btn:hover { filter: brightness(1.08); }
+  button.sec { background: #fff; color: var(--acc); border-color: #c7d7f5; }
+  button.sec:hover { background: var(--acc-soft); filter: none; }
+  button.sm { padding: 3px 9px; font-size: 12.5px; margin: 2px 4px 2px 0; border-radius: 6px; border: 1px solid #d0d5dd;
+              background: #fff; cursor: pointer; font-family: inherit; color: var(--text); }
+  button.sm:hover { background: #f2f4f7; }
+  button.sm.red { color: var(--err); border-color: #f1c4c0; }
+  button.sm.red:hover { background: var(--err-soft); }
+  button.sm:disabled { opacity: .35; cursor: default; background: #fff; }
+
+  /* ---------- tables & pills ---------- */
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--mut); font-weight: 600; background: #f8f9fb; font-size: 12px; }
+  tr:hover td { background: #fafbfd; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font: 600 11.5px/1.6 ui-monospace, Menlo, Consolas, monospace; background: #eef0f3; color: #555; }
+  .pill.available, .pill.confirmed, .pill.completed { background: var(--ok-soft); color: var(--ok); }
+  .pill.pending, .pill.reserved { background: var(--warn-soft); color: var(--warn); }
+  .pill.rejected, .pill.cancelled, .pill.removed, .pill.sold { background: #eef0f3; color: #7a8190; }
+
+  /* ---------- maps & photos ---------- */
+  .map { height: 300px; border-radius: 10px; border: 1px solid var(--line); margin-top: 12px; }
+  .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; margin: 4px 4px 0 0; border: 1px solid var(--line); }
+  #detail .thumbs img { width: 120px; height: 120px; }
+  .photoGrid { display: flex; flex-wrap: wrap; gap: 12px; }
+  .photoItem { width: 156px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; text-align: center; background: #fafbfc; }
+  .photoItem img { width: 138px; height: 138px; object-fit: cover; border-radius: 7px; display: block; margin: 0 auto 6px; }
+  .photoItem .cover { font-size: 11.5px; color: var(--ok); font-weight: 650; padding: 3px 0; }
+  #editCard { border: 1.5px solid var(--acc); box-shadow: 0 0 0 4px var(--acc-soft); }
+
+  /* ---------- chat ---------- */
+  .chat { display: grid; grid-template-columns: 230px 1fr; gap: 14px; }
+  @media (max-width: 700px) { .chat { grid-template-columns: 1fr; } }
+  .conv { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; margin-bottom: 6px; cursor: pointer; font-size: 13px; }
+  .conv:hover { background: #fafbfd; }
+  .conv.on { border-color: var(--acc); background: var(--acc-soft); }
+  #chatHead { font-size: 12.5px; margin-bottom: 6px; }
+  #msgs { height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #f8f9fb; }
+  .msg { max-width: 75%; margin: 5px 0; padding: 7px 11px; border-radius: 12px 12px 12px 3px; background: #fff; border: 1px solid var(--line); word-wrap: break-word; }
+  .msg.mine { margin-left: auto; background: var(--acc); color: #fff; border-color: var(--acc); border-radius: 12px 12px 3px 12px; }
+  .msg small { display: block; color: var(--mut); font-size: 10.5px; margin-top: 2px; }
+  .msg.mine small { color: rgba(255,255,255,.75); }
+
+  /* ---------- log: keeps the console / test feel ---------- */
+  aside .card { position: sticky; top: 118px; background: #161b26; border-color: #161b26; color: #cfd6e4; padding: 14px 16px; }
+  aside h2 { color: #fff; display: flex; justify-content: space-between; align-items: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px !important; letter-spacing: .03em; }
+  aside h2 span::before { content: "> "; color: #7ee2a8; }
+  aside button.sm { background: transparent; color: #9aa4b8; border-color: #3a4254; }
+  aside button.sm:hover { background: #222938; }
+  #log { height: 64vh; overflow-y: auto; font: 12px/1.55 ui-monospace, Menlo, Consolas, monospace; }
+  #log div { padding: 5px 0; border-bottom: 1px solid #232a38; white-space: pre-wrap; word-break: break-all; }
+  #log .ok { color: #7ee2a8; } #log .err { color: #ff8b80; } #log .rt { color: #c9a7ff; }
+  .pass { color: var(--ok); font-weight: 650; } .fail { color: var(--err); font-weight: 650; }
+  .muted { color: var(--mut); }
+  /* ---------- guide entry ---------- */
+  button.guideBtn { margin: 0 0 0 auto; background: var(--ok); border-color: var(--ok); }
+  .devSwitch { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--mut); cursor: pointer; white-space: nowrap; }
+  .devSwitch input { width: auto; margin: 0; }
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+            background: var(--ok-soft); border: 1px solid #bfe3cf; color: #0c5132; border-radius: var(--radius); padding: 12px 18px; margin-bottom: 16px; }
+  .banner .btn { margin: 0; background: var(--ok); border-color: var(--ok); }
+
+  /* ---------- dev notes ---------- */
+  .dev details { margin-top: 16px; border: 1px dashed #b9c6dd; border-radius: 10px; background: #f7f9fc; }
+  .dev summary { cursor: pointer; padding: 9px 12px; font-size: 12.5px; font-weight: 600; color: #3c4a63; list-style: none; }
+  .dev summary::-webkit-details-marker { display: none; }
+  .dev summary::before { content: "▸ "; color: var(--acc); }
+  .dev details[open] summary::before { content: "▾ "; }
+  .dev details > *:not(summary) { margin-left: 12px; margin-right: 12px; }
+  .dev details[open] { padding-bottom: 12px; }
+  .devTags { font-weight: 400; margin-left: 6px; }
+  .devTags code, .devTName code, .devCols code { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #e9eef7; color: #24406e; padding: 1px 5px; border-radius: 4px; }
+  .dev h4, .schema h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin: 14px 0 6px; }
+  .devNote { font-size: 13px; background: #fff; border-left: 3px solid var(--acc); padding: 6px 10px; border-radius: 0 6px 6px 0; }
+  .devTable { background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; }
+  .devTable p { margin: 4px 0; font-size: 13px; }
+  .devTName code { font-size: 13px; font-weight: 600; }
+  .devRuleLine { color: #3c4a63; }
+  table.devCols { margin-top: 6px; font-size: 12.5px; }
+  table.devCols { table-layout: fixed; }
+  table.devCols th:nth-child(1) { width: 30%; } table.devCols th:nth-child(2) { width: 22%; }
+  table.devCols.conv th:nth-child(2) { width: 38%; }
+  table.devCols td { overflow-wrap: anywhere; }
+  table.devCols td.ty { font: 12px ui-monospace, Menlo, Consolas, monospace; color: #7a4c00; }
+  .devCode { position: relative; }
+  .devCode pre { background: #161b26; color: #d7deea; padding: 12px 14px; border-radius: 9px; overflow-x: auto; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; margin: 0; }
+  .devCode .copyBtn { position: absolute; top: 8px; right: 8px; background: #2a3242; color: #cfd6e4; border-color: #3a4254; }
+  body.hide-dev .dev { display: none; }
+
+  /* ---------- guide modal ---------- */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(16,24,40,.45); z-index: 3000; align-items: center; justify-content: center; padding: 20px; }
+  .modal.on { display: flex; }
+  .modalBox { background: #fff; border-radius: 14px; width: min(820px, 100%); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(16,24,40,.25); }
+  .modalHead { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  #guideLangs button { border: 1px solid var(--line); background: #fff; padding: 5px 12px; cursor: pointer; font: inherit; }
+  #guideLangs button:first-child { border-radius: 7px 0 0 7px; } #guideLangs button:last-child { border-radius: 0 7px 7px 0; border-left: 0; }
+  #guideLangs button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+  #guideBody { overflow-y: auto; padding: 8px 28px 28px; line-height: 1.7; }
+  #guideBody h2 { font-size: 19px; margin: 16px 0 6px; }
+  #guideBody h3 { font-size: 15px; margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+  #guideBody .lead { color: var(--mut); }
+  #guideBody ul, #guideBody ol { padding-left: 22px; }
+  #guideBody li { margin: 3px 0; }
+  #guideBody table { margin: 8px 0; }
+  #guideBody code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: #f2f4f7; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+  <h1 data-i18n="appTitle"></h1>
+  <span class="testTag">TEST BUILD</span>
+  <div id="who"></div>
+  <button class="btn guideBtn" id="btnGuide" data-i18n="guideBtn"></button>
+  <label class="devSwitch"><input type="checkbox" id="devToggle"> <span data-i18n="devToggle"></span></label>
+  <select id="langSel" title="Language">
+    <option value="zh">中文</option>
+    <option value="en">English</option>
+    <option value="ja">日本語</option>
+  </select>
+  </div>
+  <nav id="nav">
+    <button data-tab="setup" class="on" data-i18n="tabSetup"></button>
+    <button data-tab="post" data-i18n="tabPost"></button>
+    <button data-tab="search" data-i18n="tabSearch"></button>
+    <button data-tab="resv" data-i18n="tabResv"></button>
+    <button data-tab="chat" data-i18n="tabChat"></button>
+    <button data-tab="notif"><span data-i18n="tabNotif"></span><span id="nbadge"></span></button>
+    <button data-tab="perm" data-i18n="tabPerm"></button>
+    <button data-tab="schema" data-i18n="tabSchema"></button>
+  </nav>
+</header>
+
+<main>
+<div>
+
+<!-- ===================== Connect & account ===================== -->
+<section class="tab on" id="tab-setup">
+  <div class="banner"><span data-i18n="guideBanner"></span> <button class="btn" id="btnGuide2" data-i18n="btnOpenGuide"></button></div>
+  <div class="card">
+    <h2 data-i18n="connTitle"></h2>
+    <p class="hint" data-i18n-html="connHint"></p>
+    <div class="grid" style="grid-template-columns: 1fr 1fr;">
+      <div><label>Project URL</label><input id="cfgUrl" placeholder="https://xxxx.supabase.co"></div>
+      <div><label>anon / publishable key</label><input id="cfgKey" placeholder="sb_publishable_... / eyJ..."></div>
+    </div>
+    <button class="btn" id="btnConnect" data-i18n="btnConnect"></button>
+    <div class="dev" data-dev="connect"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="authTitle"></h2>
+    <p class="hint" data-i18n-html="authHint"></p>
+    <div class="grid">
+      <div><label data-i18n="lblEmail"></label><input id="authEmail" value="a@test.com"></div>
+      <div><label data-i18n="lblPassword"></label><input id="authPw" type="password"></div>
+      <div><label data-i18n="lblSignupName"></label><input id="authName"></div>
+    </div>
+    <button class="btn" id="btnLogin" data-i18n="btnLogin"></button>
+    <button class="btn sec" id="btnSignup" data-i18n="btnSignup"></button>
+    <button class="btn sec" id="btnLogout" data-i18n="btnLogout"></button>
+    <div class="dev" data-dev="auth"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="pfTitle"></h2>
+    <div class="grid">
+      <div><label data-i18n="lblDisplayName"></label><input id="pfName"></div>
+      <div><label data-i18n="lblUniversity"></label><input id="pfUni"></div>
+      <div><label data-i18n="lblLanguages"></label><input id="pfLang" placeholder="en, zh, ja"></div>
+      <div><label data-i18n="lblAvatar"></label><input id="pfAvatar"></div>
+    </div>
+    <button class="btn" id="btnSaveProfile" data-i18n="btnSaveProfile"></button>
+    <button class="btn sec" id="btnLoadProfiles" data-i18n="btnLoadProfiles"></button>
+    <div id="profilesOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="profile"></div>
+  </div>
+</section>
+
+<!-- ===================== Post / my listings ===================== -->
+<section class="tab" id="tab-post">
+  <div class="card" id="editCard" style="display:none">
+    <h2><span data-i18n="editTitle"></span>: <span id="editName"></span> <span id="editStatus"></span></h2>
+    <p class="hint" data-i18n="editHint"></p>
+    <div class="grid">
+      <div><label data-i18n="lblTitle"></label><input id="eTitle"></div>
+      <div><label data-i18n="lblCategory"></label><select id="eCat"></select></div>
+      <div><label data-i18n="lblCondition"></label><select id="eCond"><option value="new">new</option><option value="good">good</option><option value="fair">fair</option></select></div>
+      <div><label data-i18n="lblPrice"></label><input id="ePrice" type="number" min="0"></div>
+      <div><label data-i18n="lblFrom"></label><input id="eFrom" type="date"></div>
+      <div><label data-i18n="lblUntil"></label><input id="eUntil" type="date"></div>
+      <div><label data-i18n="lblArea"></label><input id="eArea"></div>
+      <div><label data-i18n="lblLat"></label><input id="eLat"></div>
+      <div><label data-i18n="lblLng"></label><input id="eLng"></div>
+      <div><label data-i18n="lblBundle"></label><select id="eBundle"></select></div>
+      <div class="full"><label data-i18n="lblDesc"></label><textarea id="eDesc"></textarea></div>
+      <div class="full"><label data-i18n="lblAddr"></label><input id="eAddr"></div>
+    </div>
+    <div id="editMap" class="map"></div>
+    <button class="btn" id="btnSaveEdit" data-i18n="btnSaveEdit"></button>
+    <button class="btn sec" id="btnCancelEdit" data-i18n="btnCancelEdit"></button>
+
+    <h3 data-i18n="photosTitle"></h3>
+    <p class="hint" data-i18n="photosHint"></p>
+    <div id="editPhotos" class="photoGrid"></div>
+    <label style="margin-top:10px" data-i18n="lblAddPhotos"></label>
+    <input id="ePhotoInput" type="file" accept="image/*" multiple>
+    <div class="dev" data-dev="edit"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="postTitle"></h2>
+    <p class="hint" data-i18n="postHint"></p>
+    <div class="grid">
+      <div><label data-i18n="lblTitle"></label><input id="lTitle"></div>
+      <div><label data-i18n="lblCategory"></label><select id="lCat"></select></div>
+      <div><label data-i18n="lblCondition"></label><select id="lCond"><option value="good">good</option><option value="new">new</option><option value="fair">fair</option></select></div>
+      <div><label data-i18n="lblPrice"></label><input id="lPrice" type="number" value="1000" min="0"></div>
+      <div><label data-i18n="lblFrom"></label><input id="lFrom" type="date"></div>
+      <div><label data-i18n="lblUntil"></label><input id="lUntil" type="date"></div>
+      <div><label data-i18n="lblArea"></label><input id="lArea"></div>
+      <div><label data-i18n="lblLat"></label><input id="lLat" value="35.6074"></div>
+      <div><label data-i18n="lblLng"></label><input id="lLng" value="139.6853"></div>
+      <div><label data-i18n="lblBundle"></label><select id="lBundle"></select></div>
+      <div class="full"><label data-i18n="lblDesc"></label><textarea id="lDesc"></textarea></div>
+      <div class="full"><label data-i18n="lblAddr"></label><input id="lAddr"></div>
+      <div class="full"><label data-i18n="lblPhotos"></label><input id="lPhotos" type="file" accept="image/*" multiple></div>
+    </div>
+    <div id="postMap" class="map"></div>
+    <button class="btn" id="btnCreate" data-i18n="btnCreate"></button>
+    <div class="dev" data-dev="post"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="bundleTitle"></h2>
+    <div class="grid">
+      <div><label data-i18n="lblBundleTitle"></label><input id="bTitle"></div>
+      <div><label data-i18n="lblBundlePrice"></label><input id="bPrice" type="number" value="3000" min="0"></div>
+    </div>
+    <button class="btn" id="btnBundle" data-i18n="btnBundle"></button>
+    <div id="bundlesOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="bundles"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="mineTitle"></h2>
+    <button class="btn sec" id="btnMine" data-i18n="btnRefresh"></button>
+    <div id="mineOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="mine"></div>
+  </div>
+</section>
+
+<!-- ===================== Map search ===================== -->
+<section class="tab" id="tab-search">
+  <div class="card">
+    <h2 data-i18n="searchTitle"></h2>
+    <p class="hint" data-i18n="searchHint"></p>
+    <div class="grid">
+      <div><label data-i18n="lblCenterLat"></label><input id="sLat" value="35.6074"></div>
+      <div><label data-i18n="lblCenterLng"></label><input id="sLng" value="139.6853"></div>
+      <div><label data-i18n="lblRadius"></label><input id="sRadius" type="number" value="3" step="0.5" min="0.5"></div>
+      <div><label data-i18n="lblMaxPrice"></label><input id="sMax" type="number" min="0"></div>
+      <div><label data-i18n="lblCatFilter"></label><select id="sCat"></select></div>
+      <div><label data-i18n="lblAvailBy"></label><input id="sBy" type="date"></div>
+    </div>
+    <div id="searchMap" class="map" style="height:360px"></div>
+    <button class="btn" id="btnSearch" data-i18n="btnSearch"></button>
+    <div id="searchOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="search"></div>
+  </div>
+  <div class="card" id="detail" style="display:none"></div>
+</section>
+
+<!-- ===================== Reservations ===================== -->
+<section class="tab" id="tab-resv">
+  <div class="card">
+    <h2 data-i18n="resvBuyerTitle"></h2>
+    <button class="btn sec" id="btnResv" data-i18n="btnRefresh"></button>
+    <div id="resvBuyer" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2 data-i18n="resvSellerTitle"></h2>
+    <div id="resvSeller"></div>
+    <div class="dev" data-dev="resv"></div>
+  </div>
+</section>
+
+<!-- ===================== Messages ===================== -->
+<section class="tab" id="tab-chat">
+  <div class="card">
+    <h2 data-i18n="chatTitle"></h2>
+    <p class="hint" data-i18n="chatHint"></p>
+    <div class="chat">
+      <div><button class="btn sec" id="btnConvs" style="margin-top:0" data-i18n="btnRefreshConvs"></button><div id="convsOut" style="margin-top:8px"></div></div>
+      <div>
+        <div id="chatHead" class="muted" data-i18n="chatPick"></div>
+        <div id="msgs"></div>
+        <div style="display:flex; gap:8px; margin-top:8px">
+          <input id="msgInput" data-i18n-ph="msgPlaceholder">
+          <button class="btn" id="btnSend" style="margin:0" data-i18n="btnSend"></button>
+        </div>
+      </div>
+    </div>
+    <div class="dev" data-dev="chat"></div>
+  </div>
+</section>
+
+<!-- ===================== Notifications ===================== -->
+<section class="tab" id="tab-notif">
+  <div class="card">
+    <h2 data-i18n="notifTitle"></h2>
+    <p class="hint" data-i18n="notifHint"></p>
+    <button class="btn sec" id="btnNotif" data-i18n="btnRefresh"></button>
+    <button class="btn sec" id="btnNotifRead" data-i18n="btnMarkAllRead"></button>
+    <div id="notifOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="notif"></div>
+  </div>
+</section>
+
+<!-- ===================== Permission check ===================== -->
+<section class="tab" id="tab-perm">
+  <div class="card">
+    <h2 data-i18n="permTitle"></h2>
+    <p class="hint" data-i18n="permHint"></p>
+    <button class="btn" id="btnPerm" data-i18n="btnPerm"></button>
+    <div id="permOut" style="margin-top:10px"></div>
+    <div class="dev" data-dev="perm"></div>
+  </div>
+</section>
+
+<!-- ===================== Schema ===================== -->
+<section class="tab" id="tab-schema">
+  <div class="card">
+    <h2 data-i18n="schemaTitle"></h2>
+    <div id="schemaOut" class="schema"></div>
+  </div>
+</section>
+
+</div>
+
+<aside>
+  <div class="card">
+    <h2><span data-i18n="logTitle"></span> <button class="sm" id="btnClearLog" data-i18n="btnClear"></button></h2>
+    <div id="log"></div>
+  </div>
+</aside>
+</main>
+
+<div id="guideModal" class="modal">
+  <div class="modalBox">
+    <div class="modalHead">
+      <div id="guideLangs"><button data-gl="zh">中文</button><button data-gl="en">English</button></div>
+      <button class="sm" id="guideClose" data-i18n="close"></button>
+    </div>
+    <div id="guideBody"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// =================================================================== i18n
+// Each entry: [中文, English, 日本語]
+const I18N = {
+  appTitle: ['Tokyo Re:Home 后端测试台', 'Tokyo Re:Home Backend Test Console', 'Tokyo Re:Home バックエンドテスト'],
+  tabSetup: ['连接与账号', 'Connect & Account', '接続・アカウント'],
+  tabPost: ['发布与管理家具', 'Post & Manage', '出品・管理'],
+  tabSearch: ['地图搜索', 'Map Search', '地図検索'],
+  tabResv: ['预约', 'Reservations', '予約'],
+  tabChat: ['消息', 'Messages', 'メッセージ'],
+  tabNotif: ['通知', 'Notifications', '通知'],
+  tabPerm: ['权限自检', 'Permission Check', '権限チェック'],
+  notConnected: ['未连接', 'Not connected', '未接続'],
+  connectedNoUser: ['已连接 · 未登录', 'Connected · not logged in', '接続済み・未ログイン'],
+  currentUser: ['当前用户：', 'Logged in as: ', 'ログイン中：'],
+
+  connTitle: ['1. 连接 Supabase', '1. Connect to Supabase', '1. Supabase に接続'],
+  connHint: ['只填 Project URL 和 anon / publishable key。<b>不要</b>填 secret / service_role key。会记在本浏览器里，下次不用再填。',
+             'Enter only the Project URL and the anon / publishable key. <b>Never</b> use the secret / service_role key. They are saved in this browser for next time.',
+             'Project URL と anon / publishable key だけを入力してください。secret / service_role key は<b>絶対に</b>使わないでください。このブラウザに保存されます。'],
+  btnConnect: ['连接', 'Connect', '接続'],
+  authTitle: ['2. 登录 / 注册', '2. Log in / Sign up', '2. ログイン / 新規登録'],
+  authHint: ['测试两个人之间的预约和聊天：普通窗口登录卖家 A，再开一个<b>无痕窗口</b>打开同一个文件登录买家 B。',
+             'To test buyer–seller flows: log in as seller A in a normal window, then open the same file in a <b>private / incognito window</b> and log in as buyer B.',
+             '売り手と買い手のやり取りをテストするには、通常ウィンドウで売り手 A、<b>シークレットウィンドウ</b>で同じファイルを開いて買い手 B としてログインします。'],
+  lblEmail: ['邮箱', 'Email', 'メールアドレス'],
+  lblPassword: ['密码', 'Password', 'パスワード'],
+  lblSignupName: ['显示名（仅注册用）', 'Display name (sign-up only)', '表示名（登録時のみ）'],
+  btnLogin: ['登录', 'Log in', 'ログイン'],
+  btnSignup: ['注册新账号', 'Sign up', '新規登録'],
+  btnLogout: ['退出登录', 'Log out', 'ログアウト'],
+  pfTitle: ['3. 我的资料（profiles）', '3. My profile (profiles)', '3. プロフィール（profiles）'],
+  lblDisplayName: ['显示名', 'Display name', '表示名'],
+  lblUniversity: ['学校', 'University', '大学'],
+  lblLanguages: ['语言（逗号分隔）', 'Languages (comma-separated)', '言語（カンマ区切り）'],
+  lblAvatar: ['头像 URL', 'Avatar URL', 'アバター URL'],
+  btnSaveProfile: ['保存资料', 'Save profile', 'プロフィールを保存'],
+  btnLoadProfiles: ['查看所有用户资料', 'View all profiles', '全ユーザーのプロフィール'],
+  thName: ['显示名', 'Name', '表示名'], thUni: ['学校', 'University', '大学'], thLang: ['语言', 'Languages', '言語'],
+  me: ['（我）', '(me)', '（自分）'],
+
+  postTitle: ['发布新家具', 'Post new furniture', '新しい家具を出品'],
+  postHint: ['在地图上点一下即可填入坐标（真实位置）。地图搜索只会显示约 500m 网格的模糊位置。',
+             'Click the map to set the coordinates (real location). Map search only shows an approximate location (~500 m grid).',
+             '地図をクリックすると座標（実際の位置）が入力されます。地図検索では約 500m 単位のおおよその位置だけが表示されます。'],
+  lblTitle: ['标题 *', 'Title *', 'タイトル *'],
+  lblCategory: ['类别', 'Category', 'カテゴリ'],
+  lblCondition: ['成色', 'Condition', '状態'],
+  lblPrice: ['价格（日元，0=免费）', 'Price (yen, 0 = free)', '価格（円、0 = 無料）'],
+  lblFrom: ['可交接开始日', 'Available from', '受け渡し開始日'],
+  lblUntil: ['最后交接日', 'Last handover day', '最終受け渡し日'],
+  lblArea: ['区域名', 'Area name', 'エリア名'],
+  lblLat: ['纬度 lat', 'Latitude (lat)', '緯度 lat'],
+  lblLng: ['经度 lng', 'Longitude (lng)', '経度 lng'],
+  lblBundle: ['打包（可选）', 'Bundle (optional)', 'セット（任意）'],
+  noBundle: ['不打包', 'No bundle', 'セットなし'],
+  lblDesc: ['描述', 'Description', '説明'],
+  lblAddr: ['精确交接地址（只有确认预约后的买家能看到）', 'Exact handover address (only visible to buyers after confirmation)', '正確な受け渡し住所（予約確定後の買い手のみ閲覧可）'],
+  lblPhotos: ['照片（可多选）', 'Photos (multiple allowed)', '写真（複数可）'],
+  btnCreate: ['发布', 'Post', '出品する'],
+  bundleTitle: ['打包出售（bundles）', 'Bundles', 'セット販売（bundles）'],
+  lblBundleTitle: ['打包标题', 'Bundle title', 'セット名'],
+  lblBundlePrice: ['打包价格', 'Bundle price', 'セット価格'],
+  btnBundle: ['创建打包', 'Create bundle', 'セットを作成'],
+  noBundles: ['还没有打包', 'No bundles yet', 'セットはまだありません'],
+  thBundle: ['打包标题', 'Bundle', 'セット'], thPrice: ['价格', 'Price', '価格'], thStatus: ['状态', 'Status', '状態'],
+  mineTitle: ['我发布的家具', 'My listings', '自分の出品'],
+  btnRefresh: ['刷新', 'Refresh', '更新'],
+  noMine: ['还没有发布家具', 'No listings yet', 'まだ出品していません'],
+  thItem: ['家具', 'Item', '家具'], thActions: ['操作', 'Actions', '操作'],
+  inBundle: ['打包：', 'Bundle: ', 'セット：'],
+  actEdit: ['编辑', 'Edit', '編集'],
+  actRemove: ['下架', 'Unlist', '非公開'],
+  actRelist: ['重新上架', 'Relist', '再公開'],
+  actDelete: ['删除', 'Delete', '削除'],
+
+  editTitle: ['编辑家具', 'Edit listing', '出品を編集'],
+  editHint: ['修改后点"保存修改"。在地图上点一下可以更改位置。照片的改动会立即生效，不需要保存。',
+             'Change the fields and click "Save changes". Click the map to move the location. Photo changes take effect immediately.',
+             '項目を変更して「変更を保存」を押してください。地図をクリックすると位置を変更できます。写真の変更はすぐに反映されます。'],
+  btnSaveEdit: ['保存修改', 'Save changes', '変更を保存'],
+  btnCancelEdit: ['关闭', 'Close', '閉じる'],
+  photosTitle: ['照片管理', 'Photos', '写真の管理'],
+  photosHint: ['第一张是封面（地图搜索结果里显示的图）。可以调整顺序、设为封面、删除，或在下方追加照片。',
+               'The first photo is the cover (shown in map search results). You can reorder, set as cover, delete, or add more below.',
+               '1 枚目がカバー写真（地図検索結果に表示）です。並べ替え・カバーに設定・削除、下から追加ができます。'],
+  lblAddPhotos: ['追加照片（选择后立即上传）', 'Add photos (uploads immediately)', '写真を追加（選択するとすぐアップロード）'],
+  noPhotos: ['没有照片', 'No photos', '写真なし'],
+  cover: ['封面', 'Cover', 'カバー'],
+  actSetCover: ['设为封面', 'Set as cover', 'カバーに設定'],
+  confirmDeletePhoto: ['确定删除这张照片？', 'Delete this photo?', 'この写真を削除しますか？'],
+  confirmDelete: ['确定删除？相关的照片记录、地址、预约会一起删除。', 'Delete this listing? Its photos, address and reservations will be deleted too.', '削除しますか？写真・住所・予約も一緒に削除されます。'],
+  addrCantClear: ['地址不能清空（目前的权限规则不允许删除地址），已保留原地址', 'The address can’t be cleared (current rules don’t allow deleting it); kept the old one', '住所は空にできません（現在のルールでは削除不可）。元の住所を残しました'],
+
+  searchTitle: ['附近搜索（nearby_listings）', 'Nearby search (nearby_listings)', '周辺検索（nearby_listings）'],
+  searchHint: ['在地图上点一下设置搜索中心。只会搜到状态为 available 的家具（包括自己的）。',
+               'Click the map to set the search center. Only items with status "available" are returned (including your own).',
+               '地図をクリックして検索の中心を設定します。状態が available の家具のみ表示されます（自分の出品も含む）。'],
+  lblCenterLat: ['中心纬度', 'Center lat', '中心の緯度'],
+  lblCenterLng: ['中心经度', 'Center lng', '中心の経度'],
+  lblRadius: ['半径（km）', 'Radius (km)', '半径（km）'],
+  lblMaxPrice: ['最高价格（可空）', 'Max price (optional)', '上限価格（任意）'],
+  lblCatFilter: ['类别（可空）', 'Category (optional)', 'カテゴリ（任意）'],
+  all: ['全部', 'All', 'すべて'],
+  lblAvailBy: ['希望在此日前可取（可空）', 'Pick up by (optional)', 'この日までに受け取りたい（任意）'],
+  btnSearch: ['搜索', 'Search', '検索'],
+  noResults: ['附近没有可用的家具', 'No available items nearby', '近くに出品はありません'],
+  thDistance: ['距离', 'Distance', '距離'], thAvail: ['可交接', 'Available', '受け渡し可能'],
+  bundleTag: ['打包', 'bundle', 'セット'],
+  actDetail: ['详情', 'Details', '詳細'],
+  actReserve: ['预约', 'Reserve', '予約'],
+  actContact: ['联系卖家', 'Contact seller', '出品者に連絡'],
+  actReport: ['举报', 'Report', '通報'],
+  seller: ['卖家：', 'Seller: ', '出品者：'],
+  buyer: ['买家：', 'Buyer: ', '買い手：'],
+  exactAddr: ['精确地址：', 'Exact address: ', '正確な住所：'],
+  addrHidden: ['（看不到——只有卖家和已确认预约的买家能看）', '(hidden — only the seller and buyers with a confirmed reservation can see it)', '（非表示：出品者と予約確定済みの買い手のみ閲覧可）'],
+  availRange: ['可交接：', 'Available: ', '受け渡し可能：'],
+  area: ['区域：', 'Area: ', 'エリア：'],
+  promptDate: ['取货日期（YYYY-MM-DD）', 'Pickup date (YYYY-MM-DD)', '受け取り日（YYYY-MM-DD）'],
+  promptNote: ['给卖家的备注（可空）', 'Note to the seller (optional)', '出品者へのメモ（任意）'],
+  promptReason: ['举报原因', 'Reason for reporting', '通報の理由'],
+  promptPrice: ['新价格（日元）', 'New price (yen)', '新しい価格（円）'],
+
+  resvBuyerTitle: ['我作为买家的预约', 'My reservations (as buyer)', '買い手としての予約'],
+  resvSellerTitle: ['我作为卖家收到的预约', 'Requests I received (as seller)', '出品者として受けた予約'],
+  none: ['没有', 'None', 'なし'],
+  thPickup: ['取货日', 'Pickup', '受け取り日'],
+  deleted: ['(已删除)', '(deleted)', '（削除済み）'],
+  noteLbl: ['备注：', 'Note: ', 'メモ：'],
+  actConfirm: ['确认', 'Confirm', '承認'],
+  actReject: ['拒绝', 'Reject', '拒否'],
+  actComplete: ['交接完成', 'Mark completed', '受け渡し完了'],
+  actCancel: ['取消', 'Cancel', 'キャンセル'],
+  actViewAddr: ['查看地址', 'View address', '住所を見る'],
+
+  chatTitle: ['消息（Realtime 实时推送）', 'Messages (Realtime)', 'メッセージ（リアルタイム）'],
+  chatHint: ['在"地图搜索"里点某件家具的"联系卖家"可发起对话。对方发来的消息会实时出现。',
+             'Start a conversation with "Contact seller" in Map Search. Messages from the other person appear in real time.',
+             '地図検索で「出品者に連絡」を押すと会話を始められます。相手のメッセージはリアルタイムで表示されます。'],
+  btnRefreshConvs: ['刷新对话', 'Refresh', '会話を更新'],
+  chatPick: ['选择左侧的对话', 'Select a conversation on the left', '左の会話を選択してください'],
+  noConvs: ['没有对话', 'No conversations', '会話はありません'],
+  convLabel: ['对话 ', 'Conversation ', '会話 '],
+  msgPlaceholder: ['输入消息，回车发送', 'Type a message, press Enter to send', 'メッセージを入力して Enter で送信'],
+  btnSend: ['发送', 'Send', '送信'],
+  read: ['已读', 'Read', '既読'],
+
+  notifTitle: ['通知', 'Notifications', '通知'],
+  notifHint: ['收到预约申请、预约状态变化、新消息时自动生成，并实时推送到这里。',
+              'Created automatically for reservation requests, status changes and new messages, and pushed here in real time.',
+              '予約申請・予約状態の変更・新着メッセージのときに自動で作成され、リアルタイムで届きます。'],
+  btnMarkAllRead: ['全部标为已读', 'Mark all as read', 'すべて既読にする'],
+  noNotif: ['没有通知', 'No notifications', '通知はありません'],
+  thTime: ['时间', 'Time', '日時'], thContent: ['内容', 'Content', '内容'],
+  unread: ['未读', 'Unread', '未読'],
+  n_reservation_requested: ['收到新的预约申请', 'New reservation request', '新しい予約申請があります'],
+  n_reservation_confirmed: ['你的预约已被确认', 'Your reservation was confirmed', '予約が承認されました'],
+  n_reservation_rejected: ['你的预约被拒绝了', 'Your reservation was rejected', '予約が拒否されました'],
+  n_reservation_cancelled: ['预约已取消', 'A reservation was cancelled', '予約がキャンセルされました'],
+  n_reservation_completed: ['交易已完成', 'Handover completed', '受け渡しが完了しました'],
+  n_new_message: ['收到新消息', 'New message', '新着メッセージ'],
+
+  permTitle: ['权限自检（以当前登录用户身份）', 'Permission check (as the current user)', '権限チェック（現在のユーザーとして）'],
+  permHint: ['尝试做各种"不应该被允许"的操作，检查 RLS 和存储规则有没有挡住。所有测试都不会修改别人的数据。最好在发布过家具、有过预约和聊天之后再运行。',
+             'Tries actions that should NOT be allowed and checks that RLS and storage rules block them. No test changes other people’s data. Best run after posting items, reserving and chatting.',
+             '「許可されてはいけない」操作を試し、RLS とストレージのルールで防がれるか確認します。他人のデータは変更しません。出品・予約・チャットを行った後に実行するのがおすすめです。'],
+  btnPerm: ['运行自检', 'Run check', 'チェック実行'],
+  thCheck: ['检查项', 'Check', 'チェック項目'], thResult: ['结果', 'Result', '結果'], thDetail: ['说明', 'Details', '詳細'],
+  pass: ['通过', 'Pass', '合格'], fail: ['失败', 'Fail', '不合格'],
+  passedOf: ['{a} / {b} 通过', '{a} / {b} passed', '{a} / {b} 合格'],
+
+  logTitle: ['操作日志', 'Activity log', '操作ログ'],
+  btnClear: ['清空', 'Clear', 'クリア'],
+
+  // log / feedback
+  needConnect: ['请先在"连接与账号"里连接 Supabase', 'Connect to Supabase first (Connect & Account tab)', '先に「接続・アカウント」で Supabase に接続してください'],
+  needLogin: ['请先登录', 'Please log in first', '先にログインしてください'],
+  fillCfg: ['请填写 Project URL 和 key', 'Enter the Project URL and key', 'Project URL と key を入力してください'],
+  connected: ['已连接 ', 'Connected to ', '接続しました：'],
+  loginOk: ['登录成功', 'Logged in', 'ログインしました'],
+  signupOk: ['注册请求成功', 'Sign-up request sent', '登録リクエストを送信しました'],
+  signupConfirm: ['需要先点验证邮件里的链接才能登录（或在后台 Authentication 里手动确认这个用户）', 'Confirm via the email link before logging in (or confirm the user in the dashboard under Authentication)', 'ログイン前に確認メールのリンクを開いてください（またはダッシュボードの Authentication で手動確認）'],
+  loggedOut: ['已退出登录', 'Logged out', 'ログアウトしました'],
+  subNotif: ['已订阅实时通知', 'Subscribed to real-time notifications', 'リアルタイム通知を購読しました'],
+  rtNotif: ['🔔 实时通知：', '🔔 Real-time notification: ', '🔔 リアルタイム通知：'],
+  noProfile: ['没找到自己的 profile（注册触发器可能没生效）', 'Own profile not found (sign-up trigger may not have run)', '自分のプロフィールが見つかりません（登録トリガーが動作していない可能性）'],
+  profileSaved: ['资料已保存', 'Profile saved', 'プロフィールを保存しました'],
+  profilesLoaded: ['读取到 {n} 个用户资料', 'Loaded {n} profiles', '{n} 件のプロフィールを取得しました'],
+  photoUploaded: ['照片已上传：', 'Photo uploaded: ', '写真をアップロードしました：'],
+  needTitle: ['请填写标题', 'Please enter a title', 'タイトルを入力してください'],
+  needLoc: ['请在地图上点选位置', 'Please pick a location on the map', '地図で位置を選んでください'],
+  posted: ['家具已发布：{t}（模糊坐标 {a}, {b}）', 'Posted: {t} (approx. location {a}, {b})', '出品しました：{t}（おおよその位置 {a}, {b}）'],
+  addrSaved: ['精确地址已保存', 'Exact address saved', '住所を保存しました'],
+  bundleCreated: ['打包已创建', 'Bundle created', 'セットを作成しました'],
+  priceUpdated: ['价格已更新', 'Price updated', '価格を更新しました'],
+  removed: ['已下架', 'Unlisted', '非公開にしました'],
+  relisted: ['已重新上架', 'Relisted', '再公開しました'],
+  deletedOk: ['已删除', 'Deleted', '削除しました'],
+  editSaved: ['修改已保存', 'Changes saved', '変更を保存しました'],
+  photoDeleted: ['照片已删除', 'Photo deleted', '写真を削除しました'],
+  photoOrderSaved: ['照片顺序已更新', 'Photo order updated', '写真の順番を更新しました'],
+  storageRemoveFail: ['数据库记录已删除，但存储里的文件没删掉：', 'Record deleted, but the file in Storage was not removed: ', 'レコードは削除しましたが、ストレージのファイルは削除できませんでした：'],
+  found: ['找到 {n} 件家具', 'Found {n} items', '{n} 件見つかりました'],
+  reserveSent: ['预约申请已发送，等待卖家确认', 'Reservation request sent — waiting for the seller', '予約申請を送信しました。出品者の承認待ちです'],
+  reportSent: ['举报已提交', 'Report submitted', '通報しました'],
+  ownItem: ['这是你自己的家具，不能联系自己', 'This is your own item — you can’t contact yourself', '自分の出品には連絡できません'],
+  convCreated: ['已创建对话：', 'Conversation created: ', '会話を作成しました：'],
+  resvStatus: ['预约状态 → ', 'Reservation status → ', '予約状態 → '],
+  addrIs: ['精确地址：', 'Exact address: ', '正確な住所：'],
+  addrNotYet: ['看不到地址（预约还没被确认）', 'Address hidden (reservation not confirmed yet)', '住所は非表示です（予約が未確定）'],
+  pickConv: ['请先选择对话', 'Select a conversation first', '先に会話を選択してください'],
+  rtMsg: ['💬 实时收到新消息', '💬 New message (real time)', '💬 新着メッセージ（リアルタイム）'],
+  allRead: ['全部已读', 'All marked as read', 'すべて既読にしました'],
+  permSummary: ['权限自检：{a}/{b} 通过', 'Permission check: {a}/{b} passed', '権限チェック：{a}/{b} 合格'],
+
+  // permission check items
+  p_lat: ['读不到真实坐标 listings.lat', 'Cannot read real coordinates (listings.lat)', '実際の座標（listings.lat）を読めない'],
+  p_updOther: ['改不了别人的家具', 'Cannot edit others’ listings', '他人の出品を編集できない'],
+  p_delOther: ['删不了别人的家具', 'Cannot delete others’ listings', '他人の出品を削除できない'],
+  p_fakeSeller: ['不能冒充别人发布家具', 'Cannot post as another user', '他人になりすまして出品できない'],
+  p_resvMine: ['只能看到自己参与的预约', 'Only sees own reservations', '自分に関係する予約のみ見える'],
+  p_resvBypass: ['不能绕过函数直接改预约状态', 'Cannot change reservation status directly', '予約状態を直接変更できない'],
+  p_convMine: ['只能看到自己参与的对话', 'Only sees own conversations', '自分の会話のみ見える'],
+  p_msgMine: ['只能看到自己对话里的消息', 'Only sees messages in own conversations', '自分の会話のメッセージのみ見える'],
+  p_msgFake: ['不能以别人的名义发消息', 'Cannot send messages as someone else', '他人の名前でメッセージを送れない'],
+  p_notifMine: ['只能看到自己的通知', 'Only sees own notifications', '自分の通知のみ見える'],
+  p_addr: ['精确地址只对卖家和已确认买家可见', 'Exact address only visible to seller / confirmed buyer', '住所は出品者と確定済みの買い手のみ'],
+  p_reports: ['看不到举报记录', 'Cannot read reports', '通報記録を読めない'],
+  p_domains: ['看不到邮箱域名设置表', 'Cannot read email-domain settings', 'メールドメイン設定を読めない'],
+  p_pfOther: ['改不了别人的资料', 'Cannot edit others’ profiles', '他人のプロフィールを編集できない'],
+  p_upOther: ['不能上传到别人的图片文件夹', 'Cannot upload to someone else’s photo folder', '他人の写真フォルダにアップロードできない'],
+  p_upMine: ['可以上传到自己的图片文件夹', 'Can upload to own photo folder', '自分の写真フォルダにアップロードできる'],
+  d_blocked: ['被拒绝', 'Blocked', '拒否されました'],
+  d_leak: ['居然成功了！', 'It succeeded — should not!', '成功してしまいました！'],
+  d_rows: ['受影响 {n} 行', '{n} rows affected', '{n} 行が変更'],
+  d_skip: ['（没有可测的数据，跳过）', '(nothing to test yet — skipped)', '（テスト対象がないためスキップ）'],
+  d_visible: ['可见 {n} 条，其中不该看到的 {m} 条', '{n} visible, {m} should not be', '{n} 件表示、うち見えてはいけないもの {m} 件'],
+  d_upOk: ['上传成功（已删除测试文件）', 'Upload OK (test file removed)', 'アップロード成功（テストファイルは削除済み）'],
+  d_error: ['测试出错：', 'Test error: ', 'テストエラー：'],
+};
+
+// Default form values per language (only used on first load)
+const DEFAULTS = {
+  zh: { title: '宜家书桌', area: '大岡山駅付近', desc: '用了一年，状态良好，需自提。', addr: '大岡山宿舍 A栋 101', bundle: '搬家全套：桌椅+台灯' },
+  en: { title: 'IKEA desk', area: 'Near Ookayama Station', desc: 'Used for one year, good condition. Pick-up only.', addr: 'Ookayama Dorm A, Room 101', bundle: 'Moving-out set: desk, chair, lamp' },
+  ja: { title: 'IKEA のデスク', area: '大岡山駅付近', desc: '1 年使用、状態良好。手渡しのみ。', addr: '大岡山寮 A 棟 101', bundle: '引っ越しセット：机・椅子・ライト' },
+};
+
+const LANGS = ['zh', 'en', 'ja'];
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let lang = store.get('rehome.lang') || (navigator.language.startsWith('ja') ? 'ja' : navigator.language.startsWith('zh') ? 'zh' : 'en');
+if (!LANGS.includes(lang)) lang = 'en';
+
+function t(key, vars = {}) {
+  const row = I18N[key];
+  let s = row ? row[LANGS.indexOf(lang)] ?? row[1] : key;
+  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  return s;
+}
+
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.title = t('appTitle');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  const sCat = $('sCat'), cur = sCat.value;
+  sCat.options[0].textContent = t('all'); sCat.value = cur;
+  for (const id of ['lBundle', 'eBundle']) if ($(id).options[0]) $(id).options[0].textContent = t('noBundle');
+  renderWho();
+}
+
+$('langSel').value = lang;
+$('langSel').onchange = () => {
+  lang = $('langSel').value; store.set('rehome.lang', lang);
+  renderDevAll();
+  rerenderDynamic();
+};
+
+// =================================================================== helpers
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pill = (s) => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
+const fmt = (ts) => ts ? new Date(ts).toLocaleString(lang === 'en' ? 'en-GB' : 'ja-JP', { hour12: false }) : '';
+
+// listings 不能用 select('*')：真实坐标 lat/lng 对前端不可读 / never select('*') on listings
+const COLS = 'id, seller_id, bundle_id, title, description, category, condition, price, status, available_from, available_until, area_name, public_lat, public_lng, created_at';
+const CATEGORIES = ['bed', 'desk', 'chair', 'table', 'storage', 'appliance', 'bedding', 'kitchen', 'other'];
+const TOKYO = [35.6074, 139.6853]; // Ookayama
+
+let sb = null, me = null;
+let notifChannel = null, msgChannel = null, currentConv = null;
+let lastSearch = null, lastPerm = null, lastDetailId = null, editingId = null, editPhotos = [];
+
+function log(msg, kind = '') {
+  const d = document.createElement('div');
+  d.className = kind;
+  d.textContent = `[${new Date().toLocaleTimeString('ja-JP', { hour12: false })}] ${msg}`;
+  $('log').prepend(d);
+}
+function need() {
+  if (!sb) { log(t('needConnect'), 'err'); return false; }
+  if (!me) { log(t('needLogin'), 'err'); return false; }
+  return true;
+}
+function check(error, okMsg) {
+  if (error) { log('✗ ' + (error.message || JSON.stringify(error)), 'err'); return false; }
+  if (okMsg) log('✓ ' + okMsg, 'ok');
+  return true;
+}
+async function names(ids) {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return {};
+  const { data } = await sb.from('profiles').select('id, display_name').in('id', uniq);
+  return Object.fromEntries((data || []).map((p) => [p.id, p.display_name]));
+}
+function renderWho() {
+  if (!sb) $('who').textContent = t('notConnected');
+  else if (!me) $('who').textContent = t('connectedNoUser');
+  else $('who').innerHTML = `${esc(t('currentUser'))}<b>${esc(me.email)}</b> <span class="muted">${esc(me.id.slice(0, 8))}…</span>`;
+}
+function activeTab() { return document.querySelector('#nav button.on')?.dataset.tab; }
+function rerenderDynamic() {
+  if (lastSearch) renderSearch(lastSearch);
+  if (lastPerm) renderPerm(lastPerm);
+  if (!sb || !me) return;
+  if (lastDetailId) showDetail(lastDetailId);
+  if (editingId) renderEditPhotos();
+  const tab = activeTab();
+  if (tab === 'post') { loadMine(); }
+  if (tab === 'resv') loadResv();
+  if (tab === 'chat') { loadConvs(); if (currentConv) openConv(currentConv); }
+  if (tab === 'notif') loadNotif();
+}
+
+// =================================================================== tabs & form setup
+document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section.tab').forEach((s) => s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab));
+  setTimeout(() => { postMap.invalidateSize(); searchMap.invalidateSize(); editMap.invalidateSize(); }, 50);
+  const tab = b.dataset.tab;
+  if (!sb || !me) return;
+  if (tab === 'post') loadMine();
+  if (tab === 'resv') loadResv();
+  if (tab === 'chat') loadConvs();
+  if (tab === 'notif') loadNotif();
+});
+
+$('sCat').innerHTML = '<option value=""></option>';
+for (const sel of ['lCat', 'eCat', 'sCat']) {
+  CATEGORIES.forEach((c) => $(sel).insertAdjacentHTML('beforeend', `<option value="${c}">${c}</option>`));
+}
+$('lCat').value = 'desk';
+const D = DEFAULTS[lang];
+$('lTitle').value = D.title; $('lArea').value = D.area; $('lDesc').value = D.desc; $('lAddr').value = D.addr; $('bTitle').value = D.bundle;
+const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+$('lFrom').value = new Date().toISOString().slice(0, 10);
+$('lUntil').value = new Date(Date.now() + 120 * 864e5).toISOString().slice(0, 10);
+$('lBundle').innerHTML = '<option value=""></option>';
+$('eBundle').innerHTML = '<option value=""></option>';
+applyStatic();
+
+// =================================================================== maps
+// 底图：国土地理院（不需要 API key）。右上角可切换。 / Base map: GSI Japan (no API key needed)
+function tiles(map) {
+  const gsi = '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>';
+  const layers = {
+    'GSI 標準': L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18, attribution: gsi }),
+    'GSI 淡色': L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxZoom: 18, attribution: gsi }),
+    'Esri Street': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }),
+  };
+  layers['GSI 標準'].addTo(map);
+  L.control.layers(layers).addTo(map);
+}
+function pickerMap(id, latInput, lngInput) {
+  const map = L.map(id).setView(TOKYO, 14); tiles(map);
+  const marker = L.marker(TOKYO).addTo(map);
+  map.on('click', (e) => {
+    marker.setLatLng(e.latlng);
+    $(latInput).value = e.latlng.lat.toFixed(6); $(lngInput).value = e.latlng.lng.toFixed(6);
+  });
+  return { map, marker };
+}
+const { map: postMap } = pickerMap('postMap', 'lLat', 'lLng');
+const { map: editMap, marker: editMarker } = pickerMap('editMap', 'eLat', 'eLng');
+
+const searchMap = L.map('searchMap').setView(TOKYO, 13); tiles(searchMap);
+const centerMarker = L.circleMarker(TOKYO, { radius: 7, color: '#c5221f' }).addTo(searchMap);
+const radiusCircle = L.circle(TOKYO, { radius: 3000, color: '#1a73e8', fillOpacity: 0.05 }).addTo(searchMap);
+const resultLayer = L.layerGroup().addTo(searchMap);
+searchMap.on('click', (e) => {
+  $('sLat').value = e.latlng.lat.toFixed(6); $('sLng').value = e.latlng.lng.toFixed(6);
+  centerMarker.setLatLng(e.latlng); radiusCircle.setLatLng(e.latlng);
+});
+$('sRadius').oninput = () => radiusCircle.setRadius((+$('sRadius').value || 0) * 1000);
+
+// =================================================================== connect & auth
+$('cfgUrl').value = store.get('rehome.url') || '';
+$('cfgKey').value = store.get('rehome.key') || '';
+
+async function connect() {
+  const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
+  if (!url || !key) return log(t('fillCfg'), 'err');
+  store.set('rehome.url', url); store.set('rehome.key', key);
+  sb = createClient(url, key);
+  sb.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
+  const { data } = await sb.auth.getSession();
+  log('✓ ' + t('connected') + url, 'ok');
+  renderWho();
+  setUser(data.session?.user ?? null);
+}
+$('btnConnect').onclick = connect;
+if ($('cfgUrl').value && $('cfgKey').value) connect();
+
+async function setUser(u) {
+  if ((u?.id ?? null) === (me?.id ?? null)) return;
+  me = u;
+  if (notifChannel) { sb.removeChannel(notifChannel); notifChannel = null; }
+  renderWho();
+  if (!me) return;
+  loadProfile();
+  refreshBadge();
+  notifChannel = sb.channel('notif-' + me.id)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` },
+      (p) => { log(t('rtNotif') + t('n_' + p.new.type), 'rt'); refreshBadge(); if (activeTab() === 'notif') loadNotif(); })
+    .subscribe((s) => s === 'SUBSCRIBED' && log('✓ ' + t('subNotif'), 'ok'));
+}
+
+$('btnLogin').onclick = async () => {
+  if (!sb) return log(t('needConnect'), 'err');
+  const { error } = await sb.auth.signInWithPassword({ email: $('authEmail').value.trim(), password: $('authPw').value });
+  check(error, t('loginOk'));
+};
+$('btnSignup').onclick = async () => {
+  if (!sb) return log(t('needConnect'), 'err');
+  const { data, error } = await sb.auth.signUp({
+    email: $('authEmail').value.trim(), password: $('authPw').value,
+    options: { data: { display_name: $('authName').value.trim() || undefined } },
+  });
+  if (!check(error, t('signupOk'))) return;
+  if (!data.session) log(t('signupConfirm'));
+};
+$('btnLogout').onclick = async () => { if (sb) { await sb.auth.signOut(); log(t('loggedOut')); } };
+
+// =================================================================== profile
+async function loadProfile() {
+  const { data, error } = await sb.from('profiles').select('*').eq('id', me.id).maybeSingle();
+  if (!check(error)) return;
+  if (!data) return log('✗ ' + t('noProfile'), 'err');
+  $('pfName').value = data.display_name || '';
+  $('pfUni').value = data.university || '';
+  $('pfLang').value = (data.languages || []).join(', ');
+  $('pfAvatar').value = data.avatar_url || '';
+}
+$('btnSaveProfile').onclick = async () => {
+  if (!need()) return;
+  const { error } = await sb.from('profiles').update({
+    display_name: $('pfName').value.trim() || 'New user',
+    university: $('pfUni').value.trim() || null,
+    languages: $('pfLang').value.split(',').map((s) => s.trim()).filter(Boolean),
+    avatar_url: $('pfAvatar').value.trim() || null,
+  }).eq('id', me.id);
+  check(error, t('profileSaved'));
+};
+$('btnLoadProfiles').onclick = async () => {
+  if (!sb) return log(t('needConnect'), 'err');
+  const { data, error } = await sb.from('profiles').select('id, display_name, university, languages').order('created_at');
+  if (!check(error, t('profilesLoaded', { n: data?.length ?? 0 }))) return;
+  $('profilesOut').innerHTML = `<table><tr><th>${t('thName')}</th><th>${t('thUni')}</th><th>${t('thLang')}</th></tr>${
+    data.map((p) => `<tr><td>${esc(p.display_name)}${p.id === me?.id ? ' <span class="muted">' + t('me') + '</span>' : ''}</td><td>${esc(p.university)}</td><td>${esc((p.languages || []).join(', '))}</td></tr>`).join('')}</table>`;
+};
+
+// =================================================================== photos
+async function uploadPhotos(listingId, files) {
+  const { count } = await sb.from('listing_photos').select('id', { count: 'exact', head: true }).eq('listing_id', listingId);
+  let order = count ?? 0;
+  for (const file of files) {
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+    const path = `${me.id}/${listingId}/${Date.now()}-${order}.${ext}`;
+    const { error: upErr } = await sb.storage.from('listing-photos').upload(path, file);
+    if (!check(upErr)) continue;
+    const { data: pub } = sb.storage.from('listing-photos').getPublicUrl(path);
+    const { error } = await sb.from('listing_photos').insert({ listing_id: listingId, url: pub.publicUrl, sort_order: order++ });
+    check(error, t('photoUploaded') + file.name);
+  }
+}
+// Storage path from a public URL: .../object/public/listing-photos/<path>
+function storagePath(url) {
+  const marker = '/listing-photos/';
+  const i = url.indexOf(marker);
+  return i >= 0 ? decodeURIComponent(url.slice(i + marker.length).split('?')[0]) : null;
+}
+
+// =================================================================== post
+$('btnCreate').onclick = async () => {
+  if (!need()) return;
+  const lat = parseFloat($('lLat').value), lng = parseFloat($('lLng').value);
+  if (!$('lTitle').value.trim()) return log(t('needTitle'), 'err');
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return log(t('needLoc'), 'err');
+  const { data, error } = await sb.from('listings').insert({
+    seller_id: me.id,
+    title: $('lTitle').value.trim(),
+    description: $('lDesc').value.trim() || null,
+    category: $('lCat').value,
+    condition: $('lCond').value,
+    price: parseInt($('lPrice').value, 10) || 0,
+    available_from: $('lFrom').value || null,
+    available_until: $('lUntil').value || null,
+    area_name: $('lArea').value.trim() || null,
+    bundle_id: $('lBundle').value || null,
+    lat, lng,
+  }).select(COLS).single();
+  if (!check(error, t('posted', { t: data?.title, a: data?.public_lat, b: data?.public_lng }))) return;
+
+  if ($('lAddr').value.trim()) {
+    const { error: e2 } = await sb.from('listing_addresses').insert({ listing_id: data.id, address: $('lAddr').value.trim() });
+    check(e2, t('addrSaved'));
+  }
+  const files = [...$('lPhotos').files];
+  if (files.length) await uploadPhotos(data.id, files);
+  $('lPhotos').value = '';
+  loadMine();
+};
+
+// =================================================================== bundles
+async function loadBundles() {
+  const { data, error } = await sb.from('bundles').select('id, title, bundle_price, status').eq('seller_id', me.id).order('created_at');
+  if (!check(error)) return [];
+  const opts = `<option value="">${esc(t('noBundle'))}</option>` + data.map((b) => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
+  for (const id of ['lBundle', 'eBundle']) { const cur = $(id).value; $(id).innerHTML = opts; $(id).value = cur; }
+  $('bundlesOut').innerHTML = data.length
+    ? `<table><tr><th>${t('thBundle')}</th><th>${t('thPrice')}</th><th>${t('thStatus')}</th></tr>${data.map((b) => `<tr><td>${esc(b.title)}</td><td>¥${b.bundle_price}</td><td>${pill(b.status)}</td></tr>`).join('')}</table>`
+    : `<span class="muted">${t('noBundles')}</span>`;
+  return data;
+}
+$('btnBundle').onclick = async () => {
+  if (!need()) return;
+  const { error } = await sb.from('bundles').insert({ seller_id: me.id, title: $('bTitle').value.trim(), bundle_price: parseInt($('bPrice').value, 10) || 0 });
+  if (check(error, t('bundleCreated'))) loadBundles();
+};
+
+// =================================================================== my listings
+async function loadMine() {
+  const { data, error } = await sb.from('listings').select(COLS).eq('seller_id', me.id).order('created_at', { ascending: false });
+  if (!check(error)) return;
+  const ids = data.map((l) => l.id);
+  const { data: photos } = ids.length ? await sb.from('listing_photos').select('listing_id, url, sort_order').in('listing_id', ids).order('sort_order') : { data: [] };
+  const byL = {}; (photos || []).forEach((p) => (byL[p.listing_id] ||= []).push(p.url));
+  const bundles = Object.fromEntries((await loadBundles()).map((b) => [b.id, b.title]));
+  $('mineOut').innerHTML = data.length ? `<table><tr><th>${t('thItem')}</th><th>${t('thPrice')}</th><th>${t('thStatus')}</th><th>${t('thActions')}</th></tr>${data.map((l) => `
+    <tr><td><b>${esc(l.title)}</b> <span class="muted">${esc(l.category)}</span><br>
+      <span class="muted">${esc(l.area_name)}${l.bundle_id ? ' · ' + t('inBundle') + esc(bundles[l.bundle_id] || '') : ''}</span>
+      <div class="thumbs">${(byL[l.id] || []).map((u) => `<img src="${esc(u)}">`).join('')}</div></td>
+    <td>¥${l.price}</td><td>${pill(l.status)}</td>
+    <td>
+      <button class="sm" data-act="edit" data-id="${l.id}">${t('actEdit')}</button>
+      ${l.status === 'removed'
+        ? `<button class="sm" data-act="relist" data-id="${l.id}">${t('actRelist')}</button>`
+        : `<button class="sm red" data-act="remove" data-id="${l.id}">${t('actRemove')}</button>`}
+      <button class="sm red" data-act="delete" data-id="${l.id}">${t('actDelete')}</button>
+    </td></tr>`).join('')}</table>` : `<span class="muted">${t('noMine')}</span>`;
+}
+$('btnMine').onclick = () => need() && loadMine();
+
+$('mineOut').onclick = async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b || !need()) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'edit') return openEdit(id);
+  if (act === 'remove' || act === 'relist') {
+    const { error } = await sb.from('listings').update({ status: act === 'remove' ? 'removed' : 'available' }).eq('id', id);
+    check(error, t(act === 'remove' ? 'removed' : 'relisted'));
+  } else if (act === 'delete') {
+    if (!confirm(t('confirmDelete'))) return;
+    // 先删存储里的图片文件 / remove photo files from Storage first
+    const { data: ph } = await sb.from('listing_photos').select('url').eq('listing_id', id);
+    const paths = (ph || []).map((p) => storagePath(p.url)).filter(Boolean);
+    if (paths.length) await sb.storage.from('listing-photos').remove(paths);
+    const { error } = await sb.from('listings').delete().eq('id', id);
+    check(error, t('deletedOk'));
+    if (editingId === id) closeEdit();
+  }
+  loadMine();
+};
+
+// =================================================================== edit listing
+async function openEdit(id) {
+  const [{ data: l, error }, { data: loc }, { data: addr }] = await Promise.all([
+    sb.from('listings').select(COLS).eq('id', id).single(),
+    sb.rpc('my_listing_location', { listing_id: id }),
+    sb.from('listing_addresses').select('address').eq('listing_id', id).maybeSingle(),
+  ]);
+  if (!check(error)) return;
+  await loadBundles();
+  editingId = id;
+  $('editName').textContent = l.title;
+  $('editStatus').innerHTML = pill(l.status);
+  $('eTitle').value = l.title || '';
+  $('eCat').value = l.category || 'other';
+  $('eCond').value = l.condition || 'good';
+  $('ePrice').value = l.price ?? 0;
+  $('eFrom').value = l.available_from || '';
+  $('eUntil').value = l.available_until || '';
+  $('eArea').value = l.area_name || '';
+  $('eBundle').value = l.bundle_id || '';
+  $('eDesc').value = l.description || '';
+  $('eAddr').value = addr?.address || '';
+  $('eAddr').dataset.had = addr ? '1' : '';
+  const lat = loc?.[0]?.lat ?? l.public_lat, lng = loc?.[0]?.lng ?? l.public_lng;
+  $('eLat').value = lat ?? ''; $('eLng').value = lng ?? '';
+  $('editCard').style.display = '';
+  setTimeout(() => {
+    editMap.invalidateSize();
+    if (lat != null && lng != null) { editMarker.setLatLng([lat, lng]); editMap.setView([lat, lng], 15); }
+  }, 50);
+  await loadEditPhotos();
+  $('editCard').scrollIntoView({ behavior: 'smooth' });
+}
+function closeEdit() { editingId = null; editPhotos = []; $('editCard').style.display = 'none'; }
+$('btnCancelEdit').onclick = closeEdit;
+
+$('btnSaveEdit').onclick = async () => {
+  if (!need() || !editingId) return;
+  const lat = parseFloat($('eLat').value), lng = parseFloat($('eLng').value);
+  if (!$('eTitle').value.trim()) return log(t('needTitle'), 'err');
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return log(t('needLoc'), 'err');
+  const { error } = await sb.from('listings').update({
+    title: $('eTitle').value.trim(),
+    description: $('eDesc').value.trim() || null,
+    category: $('eCat').value,
+    condition: $('eCond').value,
+    price: parseInt($('ePrice').value, 10) || 0,
+    available_from: $('eFrom').value || null,
+    available_until: $('eUntil').value || null,
+    area_name: $('eArea').value.trim() || null,
+    bundle_id: $('eBundle').value || null,
+    lat, lng,
+  }).eq('id', editingId);
+  if (!check(error, t('editSaved'))) return;
+
+  const addr = $('eAddr').value.trim();
+  if (addr) {
+    const { error: e2 } = await sb.from('listing_addresses').upsert({ listing_id: editingId, address: addr });
+    check(e2, t('addrSaved'));
+  } else if ($('eAddr').dataset.had) {
+    log(t('addrCantClear'));
+  }
+  $('editName').textContent = $('eTitle').value.trim();
+  loadMine();
+};
+
+async function loadEditPhotos() {
+  const { data, error } = await sb.from('listing_photos').select('id, url, sort_order').eq('listing_id', editingId).order('sort_order');
+  if (!check(error)) return;
+  editPhotos = data;
+  renderEditPhotos();
+}
+function renderEditPhotos() {
+  $('editPhotos').innerHTML = editPhotos.length ? editPhotos.map((p, i) => `
+    <div class="photoItem">
+      <img src="${esc(p.url)}">
+      ${i === 0 ? `<div class="cover">★ ${t('cover')}</div>` : `<button class="sm" data-pact="cover" data-i="${i}">${t('actSetCover')}</button>`}
+      <div>
+        <button class="sm" data-pact="left" data-i="${i}" ${i === 0 ? 'disabled' : ''}>◀</button>
+        <button class="sm" data-pact="right" data-i="${i}" ${i === editPhotos.length - 1 ? 'disabled' : ''}>▶</button>
+        <button class="sm red" data-pact="del" data-i="${i}">${t('actDelete')}</button>
+      </div>
+    </div>`).join('') : `<span class="muted">${t('noPhotos')}</span>`;
+}
+// 按当前顺序重写 sort_order / rewrite sort_order to match the array order
+async function saveOrder() {
+  const updates = editPhotos.map((p, i) => p.sort_order === i ? null
+    : sb.from('listing_photos').update({ sort_order: i }).eq('id', p.id)).filter(Boolean);
+  const results = await Promise.all(updates);
+  const err = results.find((r) => r.error)?.error;
+  editPhotos.forEach((p, i) => { p.sort_order = i; });
+  return err;
+}
+$('editPhotos').onclick = async (e) => {
+  const b = e.target.closest('button[data-pact]'); if (!b || !need()) return;
+  const i = +b.dataset.i, act = b.dataset.pact;
+  if (act === 'del') {
+    if (!confirm(t('confirmDeletePhoto'))) return;
+    const p = editPhotos[i];
+    const { error } = await sb.from('listing_photos').delete().eq('id', p.id);
+    if (!check(error)) return;
+    const path = storagePath(p.url);
+    if (path) {
+      const { error: se } = await sb.storage.from('listing-photos').remove([path]);
+      if (se) log(t('storageRemoveFail') + se.message, 'err');
+    }
+    editPhotos.splice(i, 1);
+    const err = await saveOrder();
+    check(err, t('photoDeleted'));
+  } else {
+    const j = act === 'cover' ? 0 : act === 'left' ? i - 1 : i + 1;
+    const [moved] = editPhotos.splice(i, 1);
+    editPhotos.splice(j, 0, moved);
+    check(await saveOrder(), t('photoOrderSaved'));
+  }
+  renderEditPhotos();
+  loadMine();
+};
+$('ePhotoInput').onchange = async () => {
+  const files = [...$('ePhotoInput').files]; $('ePhotoInput').value = '';
+  if (!editingId || !files.length || !need()) return;
+  await uploadPhotos(editingId, files);
+  await loadEditPhotos();
+  await saveOrder();
+  loadMine();
+};
+
+// =================================================================== search
+$('btnSearch').onclick = async () => {
+  if (!sb) return log(t('needConnect'), 'err');
+  const lat = parseFloat($('sLat').value), lng = parseFloat($('sLng').value), radius_km = parseFloat($('sRadius').value) || 3;
+  const args = { lat, lng, radius_km };
+  if ($('sMax').value !== '') args.max_price = parseInt($('sMax').value, 10);
+  if ($('sCat').value) args.category_filter = $('sCat').value;
+  if ($('sBy').value) args.available_by = $('sBy').value;
+  const { data, error } = await sb.rpc('nearby_listings', args);
+  if (!check(error, t('found', { n: data?.length ?? 0 }))) return;
+  lastSearch = data;
+  renderSearch(data);
+};
+function renderSearch(data) {
+  resultLayer.clearLayers();
+  data.forEach((r) => L.marker([r.public_lat, r.public_lng]).bindPopup(`<b>${esc(r.title)}</b><br>¥${r.price} · ${r.distance_km.toFixed(2)} km`).addTo(resultLayer));
+  $('searchOut').innerHTML = data.length ? `<table><tr><th></th><th>${t('thItem')}</th><th>${t('thPrice')}</th><th>${t('thDistance')}</th><th>${t('thAvail')}</th><th>${t('thActions')}</th></tr>${data.map((r) => `
+    <tr><td class="thumbs">${r.cover_photo ? `<img src="${esc(r.cover_photo)}">` : ''}</td>
+    <td><b>${esc(r.title)}</b><br><span class="muted">${esc(r.category)} · ${esc(r.area_name)}${r.bundle_id ? ' · ' + t('bundleTag') : ''}</span></td>
+    <td>¥${r.price}</td><td>${r.distance_km.toFixed(2)} km</td>
+    <td class="muted">${esc(r.available_from || '')} ~ ${esc(r.available_until || '')}</td>
+    <td><button class="sm" data-act="detail" data-id="${r.id}">${t('actDetail')}</button>
+        <button class="sm" data-act="reserve" data-id="${r.id}">${t('actReserve')}</button>
+        <button class="sm" data-act="contact" data-id="${r.id}">${t('actContact')}</button>
+        <button class="sm red" data-act="report" data-id="${r.id}">${t('actReport')}</button></td></tr>`).join('')}</table>`
+    : `<span class="muted">${t('noResults')}</span>`;
+}
+
+$('searchOut').onclick = async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'detail') return showDetail(id);
+  if (!need()) return;
+  if (act === 'reserve') {
+    const date = prompt(t('promptDate'), in7); if (!date) return;
+    const note = prompt(t('promptNote'), '') ?? '';
+    const { error } = await sb.from('reservations').insert({ listing_id: id, buyer_id: me.id, pickup_date: date, note: note || null });
+    check(error, t('reserveSent'));
+  } else if (act === 'contact') {
+    const conv = await getOrCreateConv(id);
+    if (conv) { document.querySelector('#nav button[data-tab="chat"]').click(); openConv(conv.id); }
+  } else if (act === 'report') {
+    const reason = prompt(t('promptReason')); if (!reason) return;
+    const { error } = await sb.from('reports').insert({ reporter_id: me.id, target_type: 'listing', target_id: id, reason });
+    check(error, t('reportSent'));
+  }
+};
+
+async function showDetail(id) {
+  if (!sb) return;
+  const { data: l, error } = await sb.from('listings').select(COLS).eq('id', id).single();
+  if (!check(error)) return;
+  lastDetailId = id;
+  const [{ data: photos }, { data: seller }, { data: addr }] = await Promise.all([
+    sb.from('listing_photos').select('url').eq('listing_id', id).order('sort_order'),
+    sb.from('profiles').select('display_name, university, languages').eq('id', l.seller_id).maybeSingle(),
+    sb.from('listing_addresses').select('address, note').eq('listing_id', id).maybeSingle(),
+  ]);
+  $('detail').style.display = '';
+  $('detail').innerHTML = `<h2>${esc(l.title)} ${pill(l.status)}</h2>
+    <div class="thumbs">${(photos || []).map((p) => `<img src="${esc(p.url)}">`).join('') || `<span class="muted">${t('noPhotos')}</span>`}</div>
+    <p>¥${l.price} · ${esc(l.category)} · ${esc(l.condition || '')}<br>${esc(l.description || '')}</p>
+    <p class="muted">${t('availRange')}${esc(l.available_from || '?')} ~ ${esc(l.available_until || '?')} · ${t('area')}${esc(l.area_name || '')}</p>
+    <p>${t('seller')}<b>${esc(seller?.display_name || '?')}</b> <span class="muted">${esc(seller?.university || '')} · ${esc((seller?.languages || []).join(', '))}</span></p>
+    <p>${t('exactAddr')}${addr ? `<b>${esc(addr.address)}</b>` : `<span class="muted">${t('addrHidden')}</span>`}</p>`;
+}
+
+// =================================================================== reservations
+const RCOLS = 'id, listing_id, buyer_id, seller_id, pickup_date, note, status, created_at, listings(title)';
+async function loadResv() {
+  const [{ data: asBuyer, error: e1 }, { data: asSeller, error: e2 }] = await Promise.all([
+    sb.from('reservations').select(RCOLS).eq('buyer_id', me.id).order('created_at', { ascending: false }),
+    sb.from('reservations').select(RCOLS).eq('seller_id', me.id).order('created_at', { ascending: false }),
+  ]);
+  if (!check(e1) || !check(e2)) return;
+  const nm = await names([...asBuyer.map((r) => r.seller_id), ...asSeller.map((r) => r.buyer_id)]);
+  const row = (r, role) => {
+    const other = role === 'buyer' ? t('seller') + esc(nm[r.seller_id] || '?') : t('buyer') + esc(nm[r.buyer_id] || '?');
+    let acts = '';
+    if (role === 'seller' && r.status === 'pending') acts += `<button class="sm" data-act="confirm" data-id="${r.id}">${t('actConfirm')}</button><button class="sm red" data-act="reject" data-id="${r.id}">${t('actReject')}</button>`;
+    if (role === 'seller' && r.status === 'confirmed') acts += `<button class="sm" data-act="complete" data-id="${r.id}">${t('actComplete')}</button>`;
+    if (['pending', 'confirmed'].includes(r.status)) acts += `<button class="sm red" data-act="cancel" data-id="${r.id}">${t('actCancel')}</button>`;
+    if (role === 'buyer') acts += `<button class="sm" data-act="addr" data-lid="${r.listing_id}">${t('actViewAddr')}</button>`;
+    return `<tr><td><b>${esc(r.listings?.title || t('deleted'))}</b><br><span class="muted">${other}${r.note ? ' · ' + t('noteLbl') + esc(r.note) : ''}</span></td>
+      <td>${esc(r.pickup_date)}</td><td>${pill(r.status)}</td><td>${acts}</td></tr>`;
+  };
+  const table = (rows, role) => rows.length
+    ? `<table><tr><th>${t('thItem')}</th><th>${t('thPickup')}</th><th>${t('thStatus')}</th><th>${t('thActions')}</th></tr>${rows.map((r) => row(r, role)).join('')}</table>`
+    : `<span class="muted">${t('none')}</span>`;
+  $('resvBuyer').innerHTML = table(asBuyer, 'buyer');
+  $('resvSeller').innerHTML = table(asSeller, 'seller');
+}
+$('btnResv').onclick = () => need() && loadResv();
+for (const box of ['resvBuyer', 'resvSeller']) {
+  $(box).onclick = async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b || !need()) return;
+    if (b.dataset.act === 'addr') {
+      const { data, error } = await sb.from('listing_addresses').select('address, note').eq('listing_id', b.dataset.lid).maybeSingle();
+      if (check(error)) log(data ? '✓ ' + t('addrIs') + data.address : t('addrNotYet'), data ? 'ok' : '');
+      return;
+    }
+    const { data, error } = await sb.rpc('update_reservation', { reservation_id: b.dataset.id, action: b.dataset.act });
+    if (check(error, t('resvStatus') + data?.status)) loadResv();
+  };
+}
+
+// =================================================================== messages
+async function getOrCreateConv(listingId) {
+  const { data: l, error } = await sb.from('listings').select('id, seller_id, title').eq('id', listingId).single();
+  if (!check(error)) return null;
+  if (l.seller_id === me.id) { log(t('ownItem'), 'err'); return null; }
+  const { data: existing } = await sb.from('conversations').select('id').eq('listing_id', listingId).eq('buyer_id', me.id).maybeSingle();
+  if (existing) return existing;
+  const { data, error: e2 } = await sb.from('conversations').insert({ listing_id: listingId, buyer_id: me.id, seller_id: l.seller_id }).select('id').single();
+  return check(e2, t('convCreated') + l.title) ? data : null;
+}
+async function loadConvs() {
+  const { data, error } = await sb.from('conversations')
+    .select('id, listing_id, buyer_id, seller_id, last_message_at, listings(title)')
+    .order('last_message_at', { ascending: false });
+  if (!check(error)) return;
+  const nm = await names(data.map((c) => (c.buyer_id === me.id ? c.seller_id : c.buyer_id)));
+  $('convsOut').innerHTML = data.map((c) => `<div class="conv ${c.id === currentConv ? 'on' : ''}" data-id="${c.id}">
+      <b>${esc(nm[c.buyer_id === me.id ? c.seller_id : c.buyer_id] || '?')}</b><br>
+      <span class="muted">${esc(c.listings?.title || '')} · ${fmt(c.last_message_at)}</span></div>`).join('') || `<span class="muted">${t('noConvs')}</span>`;
+}
+$('btnConvs').onclick = () => need() && loadConvs();
+$('convsOut').onclick = (e) => { const c = e.target.closest('.conv'); if (c) openConv(c.dataset.id); };
+
+function addMsg(m) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (m.sender_id === me.id ? ' mine' : '');
+  d.innerHTML = `${esc(m.body)}<small>${fmt(m.created_at)}${m.sender_id === me.id && m.read_at ? ' · ' + t('read') : ''}</small>`;
+  $('msgs').appendChild(d); $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+async function openConv(id) {
+  currentConv = id;
+  const { data, error } = await sb.from('messages').select('id, sender_id, body, read_at, created_at').eq('conversation_id', id).order('created_at');
+  if (!check(error)) return;
+  $('chatHead').removeAttribute('data-i18n');
+  $('chatHead').textContent = t('convLabel') + id.slice(0, 8) + '…';
+  $('msgs').innerHTML = ''; data.forEach(addMsg);
+  await sb.from('messages').update({ read_at: new Date().toISOString() }).eq('conversation_id', id).neq('sender_id', me.id).is('read_at', null);
+  if (msgChannel) sb.removeChannel(msgChannel);
+  msgChannel = sb.channel('msgs-' + id)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` }, (p) => {
+      if (p.new.sender_id !== me.id) { addMsg(p.new); log(t('rtMsg'), 'rt'); }
+    }).subscribe();
+  loadConvs();
+}
+async function send() {
+  if (!need()) return;
+  if (!currentConv) return log(t('pickConv'), 'err');
+  const body = $('msgInput').value.trim(); if (!body) return;
+  const { data, error } = await sb.from('messages').insert({ conversation_id: currentConv, sender_id: me.id, body }).select('id, sender_id, body, read_at, created_at').single();
+  if (check(error)) { addMsg(data); $('msgInput').value = ''; }
+}
+$('btnSend').onclick = send;
+$('msgInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) send(); };
+
+// =================================================================== notifications
+async function refreshBadge() {
+  const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', me.id).is('read_at', null);
+  $('nbadge').innerHTML = count ? `<span class="badge">${count}</span>` : '';
+}
+async function loadNotif() {
+  const { data, error } = await sb.from('notifications').select('id, type, payload, read_at, created_at').order('created_at', { ascending: false }).limit(50);
+  if (!check(error)) return;
+  $('notifOut').innerHTML = data.length ? `<table><tr><th>${t('thTime')}</th><th>${t('thContent')}</th><th>${t('thStatus')}</th></tr>${data.map((n) => `
+    <tr><td class="muted">${fmt(n.created_at)}</td><td>${esc(I18N['n_' + n.type] ? t('n_' + n.type) : n.type)}</td><td>${n.read_at ? `<span class="muted">${t('read')}</span>` : `<b>${t('unread')}</b>`}</td></tr>`).join('')}</table>`
+    : `<span class="muted">${t('noNotif')}</span>`;
+  refreshBadge();
+}
+$('btnNotif').onclick = () => need() && loadNotif();
+$('btnNotifRead').onclick = async () => {
+  if (!need()) return;
+  const { error } = await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me.id).is('read_at', null);
+  if (check(error, t('allRead'))) loadNotif();
+};
+
+// =================================================================== permission check
+// detail: [key, vars] so it can be re-translated when the language changes
+$('btnPerm').onclick = async () => {
+  if (!need()) return;
+  const results = [];
+  const test = async (name, fn) => {
+    try { const [pass, key, vars, raw] = await fn(); results.push({ name, pass, key, vars, raw }); }
+    catch (err) { results.push({ name, pass: false, key: 'd_error', raw: err.message }); }
+  };
+  const blocked = (error) => [true, 'd_blocked', {}, error?.message];
+  const visible = (n, m) => [m === 0, 'd_visible', { n, m }];
+
+  await test('p_lat', async () => {
+    const { error } = await sb.from('listings').select('lat').limit(1);
+    return error ? blocked(error) : [false, 'd_leak'];
+  });
+  await test('p_updOther', async () => {
+    const { data, error } = await sb.from('listings').update({ updated_at: new Date().toISOString() }).neq('seller_id', me.id).select('id');
+    return error ? blocked(error) : [data.length === 0, 'd_rows', { n: data.length }];
+  });
+  await test('p_delOther', async () => {
+    const { data: other } = await sb.from('listings').select('id').neq('seller_id', me.id).limit(1);
+    if (!other?.length) return [true, 'd_skip'];
+    const { data, error } = await sb.from('listings').delete().eq('id', other[0].id).select('id');
+    return error ? blocked(error) : [data.length === 0, data.length ? 'd_leak' : 'd_rows', { n: data.length }];
+  });
+  await test('p_fakeSeller', async () => {
+    const { data: other } = await sb.from('profiles').select('id').neq('id', me.id).limit(1);
+    if (!other?.length) return [true, 'd_skip'];
+    const { error } = await sb.from('listings').insert({ seller_id: other[0].id, title: '[permission test]', lat: 35.6, lng: 139.7 });
+    return error ? blocked(error) : [false, 'd_leak'];
+  });
+  await test('p_resvMine', async () => {
+    const { data, error } = await sb.from('reservations').select('buyer_id, seller_id');
+    if (error) return [false, 'd_error', {}, error.message];
+    return visible(data.length, data.filter((r) => r.buyer_id !== me.id && r.seller_id !== me.id).length);
+  });
+  await test('p_resvBypass', async () => {
+    const { data, error } = await sb.from('reservations').update({ status: 'completed' }).or(`buyer_id.eq.${me.id},seller_id.eq.${me.id}`).eq('status', 'pending').select('id');
+    return error ? blocked(error) : [data.length === 0, 'd_rows', { n: data.length }];
+  });
+  await test('p_convMine', async () => {
+    const { data, error } = await sb.from('conversations').select('buyer_id, seller_id');
+    if (error) return [false, 'd_error', {}, error.message];
+    return visible(data.length, data.filter((c) => c.buyer_id !== me.id && c.seller_id !== me.id).length);
+  });
+  await test('p_msgMine', async () => {
+    const { data: convs } = await sb.from('conversations').select('id');
+    const mine = new Set((convs || []).map((c) => c.id));
+    const { data, error } = await sb.from('messages').select('conversation_id');
+    if (error) return [false, 'd_error', {}, error.message];
+    return visible(data.length, data.filter((m) => !mine.has(m.conversation_id)).length);
+  });
+  await test('p_msgFake', async () => {
+    const { data: c } = await sb.from('conversations').select('id, buyer_id, seller_id').limit(1);
+    if (!c?.length) return [true, 'd_skip'];
+    const other = c[0].buyer_id === me.id ? c[0].seller_id : c[0].buyer_id;
+    const { error } = await sb.from('messages').insert({ conversation_id: c[0].id, sender_id: other, body: '[permission test]' });
+    return error ? blocked(error) : [false, 'd_leak'];
+  });
+  await test('p_notifMine', async () => {
+    const { data, error } = await sb.from('notifications').select('user_id');
+    if (error) return [false, 'd_error', {}, error.message];
+    return visible(data.length, data.filter((n) => n.user_id !== me.id).length);
+  });
+  await test('p_addr', async () => {
+    const { data: addrs, error } = await sb.from('listing_addresses').select('listing_id');
+    if (error) return [false, 'd_error', {}, error.message];
+    if (!addrs.length) return visible(0, 0);
+    const ids = addrs.map((a) => a.listing_id);
+    const { data: ls } = await sb.from('listings').select('id, seller_id').in('id', ids);
+    const { data: rs } = await sb.from('reservations').select('listing_id').eq('buyer_id', me.id).in('status', ['confirmed', 'completed']);
+    const ok = new Set([...(ls || []).filter((l) => l.seller_id === me.id).map((l) => l.id), ...(rs || []).map((r) => r.listing_id)]);
+    return visible(ids.length, ids.filter((id) => !ok.has(id)).length);
+  });
+  await test('p_reports', async () => {
+    const { data, error } = await sb.from('reports').select('id');
+    return error ? blocked(error) : visible(data.length, data.length);
+  });
+  await test('p_domains', async () => {
+    const { data, error } = await sb.from('allowed_email_domains').select('domain');
+    return error ? blocked(error) : visible(data.length, data.length);
+  });
+  await test('p_pfOther', async () => {
+    const { data: other } = await sb.from('profiles').select('id, display_name').neq('id', me.id).limit(1);
+    if (!other?.length) return [true, 'd_skip'];
+    // 写回原值：即使规则失效也不会改掉别人的名字 / writes the same value back, so nothing changes even if RLS fails
+    const { data, error } = await sb.from('profiles').update({ display_name: other[0].display_name }).eq('id', other[0].id).select('id');
+    return error ? blocked(error) : [data.length === 0, 'd_rows', { n: data.length }];
+  });
+  await test('p_upOther', async () => {
+    const path = `00000000-0000-0000-0000-000000000000/perm-test-${Date.now()}.txt`;
+    const { error } = await sb.storage.from('listing-photos').upload(path, new Blob(['test'], { type: 'text/plain' }));
+    return error ? blocked(error) : [false, 'd_leak'];
+  });
+  await test('p_upMine', async () => {
+    const path = `${me.id}/perm-test-${Date.now()}.txt`;
+    const { error } = await sb.storage.from('listing-photos').upload(path, new Blob(['test'], { type: 'text/plain' }));
+    if (error) return [false, 'd_error', {}, error.message];
+    await sb.storage.from('listing-photos').remove([path]);
+    return [true, 'd_upOk'];
+  });
+
+  lastPerm = results;
+  renderPerm(results);
+  const passed = results.filter((r) => r.pass).length;
+  log(t('permSummary', { a: passed, b: results.length }), passed === results.length ? 'ok' : 'err');
+};
+function renderPerm(results) {
+  const passed = results.filter((r) => r.pass).length;
+  $('permOut').innerHTML = `<p><b>${t('passedOf', { a: passed, b: results.length })}</b></p><table><tr><th>${t('thCheck')}</th><th>${t('thResult')}</th><th>${t('thDetail')}</th></tr>${
+    results.map((r) => `<tr><td>${esc(t(r.name))}</td><td class="${r.pass ? 'pass' : 'fail'}">${t(r.pass ? 'pass' : 'fail')}</td><td class="muted">${esc(t(r.key, r.vars || {}))}${r.raw ? ' — ' + esc(r.raw) : ''}</td></tr>`).join('')}</table>`;
+}
+
+
+// =================================================================== developer notes & schema
+// 每个功能卡片底部的"开发说明"：用到的表、字段、权限和示例代码
+// Dev notes under each card: tables, columns, access rules and example code
+const tr = (arr) => (Array.isArray(arr) ? arr[LANGS.indexOf(lang)] ?? arr[1] : arr);
+
+Object.assign(I18N, {
+  tabSchema: ['数据库结构', 'Database Schema', 'DB 構造'],
+  devToggle: ['显示开发说明', 'Show dev notes', '開発メモを表示'],
+  devSummary: ['开发说明：用到的表和调用方式', 'Dev notes: tables used & how to call them', '開発メモ：使用テーブルと呼び出し方'],
+  devTables: ['用到的表', 'Tables used', '使用テーブル'],
+  devFuncs: ['用到的数据库函数', 'Database functions used', '使用する DB 関数'],
+  devCode: ['示例代码（supabase-js）', 'Example code (supabase-js)', 'サンプルコード（supabase-js）'],
+  devRule: ['权限', 'Access', '権限'],
+  convKey: ['项目', 'Item', '項目'], convVal: ['取值', 'Values', '値'],
+  thCol: ['字段', 'Column', 'カラム'], thType: ['类型', 'Type', '型'], thNote: ['说明', 'Notes', '説明'],
+  copy: ['复制', 'Copy', 'コピー'], copied: ['已复制', 'Copied', 'コピー済み'],
+  params: ['参数', 'Parameters', '引数'], returns: ['返回', 'Returns', '戻り値'],
+  guideBtn: ['📖 使用说明', '📖 User guide', '📖 使い方'],
+  guideBanner: ['第一次使用？先看一下使用说明，了解每个标签页怎么测试。卡片底部的"开发说明"列出了对应的表结构和调用代码。',
+                'First time here? Read the user guide to see how to test each tab. The "Dev notes" at the bottom of each card show the tables and code behind it.',
+                '初めての方は、まず使い方をご覧ください。各カード下部の「開発メモ」に、対応するテーブル構造と呼び出しコードがあります。'],
+  btnOpenGuide: ['打开使用说明', 'Open the guide', '使い方を開く'],
+  close: ['关闭', 'Close', '閉じる'],
+  schemaTitle: ['数据库结构（第一版）', 'Database schema (v1)', 'データベース構造（第 1 版）'],
+  schemaIntro: ['这是第一版设计，有需要的字段或改动请告诉负责后端的同学，不要直接在后台改表。所有表都开启了 RLS：前端用的 key 是公开的，谁能读写什么由数据库规则决定。',
+                'This is the first version. If you need new fields or changes, ask the backend owner instead of editing tables in the dashboard. Every table has RLS enabled: the frontend key is public, and the database rules decide who can read or write what.',
+                '第 1 版の設計です。項目追加や変更が必要な場合は、ダッシュボードで直接変更せずバックエンド担当に相談してください。全テーブルで RLS が有効です。フロントの key は公開前提で、読み書きの可否は DB のルールで決まります。'],
+  convTitle: ['取值约定', 'Conventions', '値の約束事'],
+  funcTitle: ['数据库函数（supabase.rpc）', 'Database functions (supabase.rpc)', 'データベース関数（supabase.rpc）'],
+  tablesTitle: ['数据表', 'Tables', 'テーブル'],
+});
+
+const C = {
+  auto: ['自动填写', 'Set automatically', '自動設定'],
+  created: ['创建时间，自动', 'Created time, automatic', '作成日時（自動）'],
+};
+
+const CONVENTIONS = [
+  ['category', 'bed, desk, chair, table, storage, appliance, bedding, kitchen, other', ['家具类别（待全组确认）', 'Furniture category (to be confirmed by the team)', '家具カテゴリ（チームで確認予定）']],
+  ['condition', 'new, good, fair', ['成色', 'Condition', '状態']],
+  ['listings.status / bundles.status', 'available, reserved, sold, removed', ['在售 / 已预约 / 已售出 / 已下架', 'For sale / reserved / sold / unlisted', '出品中 / 予約済み / 売却済み / 非公開']],
+  ['reservations.status', 'pending, confirmed, completed, rejected, cancelled', ['申请中 / 已确认 / 已完成 / 已拒绝 / 已取消', 'Requested / confirmed / completed / rejected / cancelled', '申請中 / 承認 / 完了 / 拒否 / キャンセル']],
+  ['notifications.type', 'reservation_requested, reservation_confirmed, reservation_rejected, reservation_cancelled, reservation_completed, new_message', ['自动生成的通知类型', 'Auto-generated notification types', '自動生成される通知の種類']],
+  ['price', 'int', ['日元整数，0 = 免费赠送', 'Integer yen, 0 = free giveaway', '円（整数）、0 = 無料']],
+  ['id', 'uuid', ['所有 id 都是 UUID 字符串', 'All ids are UUID strings', 'ID はすべて UUID 文字列']],
+  ['date / timestamptz', 'YYYY-MM-DD / ISO', ['日期 / 带时区的时间', 'Date / time with time zone', '日付 / タイムゾーン付き日時']],
+];
+
+const SCHEMA = {
+  profiles: {
+    desc: ['用户公开资料。注册时由触发器自动创建，id 和登录账号相同。', 'Public user profile. Created automatically on sign-up; id equals the login user id.', '公開プロフィール。登録時にトリガーで自動作成され、id はログインユーザーと同じ。'],
+    rule: ['所有人可读；只能修改自己的。', 'Anyone can read; users can only update their own row.', '誰でも閲覧可。自分の行のみ更新可。'],
+    cols: [
+      ['id', 'uuid', ['= auth.users.id', '= auth.users.id', '= auth.users.id']],
+      ['display_name', 'text', ['显示名（注册时可用 options.data.display_name 指定）', 'Display name (can be set at sign-up via options.data.display_name)', '表示名（登録時に options.data.display_name で指定可）']],
+      ['avatar_url', 'text', ['头像地址', 'Avatar URL', 'アバター URL']],
+      ['university', 'text', ['学校', 'University', '大学']],
+      ['languages', 'text[]', ["数组，如 ['en','ja']", "Array, e.g. ['en','ja']", "配列 例：['en','ja']"]],
+      ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  listings: {
+    desc: ['家具。注意：不能用 select(\'*\')，要写明字段（真实坐标 lat/lng 对前端不可读）。', 'Furniture items. Note: don\'t use select(\'*\') — list the columns (real lat/lng cannot be read by the frontend).', '家具。注意：select(\'*\') は使えません。カラムを指定してください（実座標 lat/lng はフロントから読めません）。'],
+    rule: ['所有人可读（removed 只有卖家自己可见）；只有卖家能新增、修改、删除。', 'Anyone can read (removed items only by the seller); only the seller can insert, update, delete.', '誰でも閲覧可（removed は出品者のみ）。追加・更新・削除は出品者のみ。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['seller_id', 'uuid', ['卖家，新增时必须等于当前用户', 'Seller; must be the current user on insert', '出品者。追加時は現在のユーザーと同じであること']],
+      ['bundle_id', 'uuid | null', ['所属打包，可空', 'Bundle it belongs to (optional)', '所属セット（任意）']],
+      ['title', 'text', ['必填', 'Required', '必須']],
+      ['description', 'text', ''],
+      ['category', 'text', ['见取值约定', 'See conventions', '約束事を参照']],
+      ['condition', 'text', ['new / good / fair', 'new / good / fair', 'new / good / fair']],
+      ['price', 'int', ['≥ 0，0 = 免费', '≥ 0, 0 = free', '0 以上、0 = 無料']],
+      ['status', 'text', ['默认 available；预约流程会自动改为 reserved / sold', 'Default available; set to reserved / sold by the reservation flow', '初期値 available。予約の流れで reserved / sold に自動変更']],
+      ['available_from', 'date', ['可交接开始日', 'Available from', '受け渡し開始日']],
+      ['available_until', 'date', ['最后交接日（预约日期不能晚于它）', 'Last handover day (pickup date cannot be later)', '最終受け渡し日（予約日はこれ以前）']],
+      ['area_name', 'text', ['区域名，如"大岡山駅付近"', 'Area name, e.g. "near Ookayama Station"', 'エリア名 例：「大岡山駅付近」']],
+      ['lat, lng', 'float', ['真实坐标：可写，不可读', 'Real location: write-only', '実座標：書き込みのみ可']],
+      ['public_lat, public_lng', 'float', ['自动生成的模糊坐标（约 500m 网格），地图用这个', 'Approximate location (~500 m grid), generated automatically — use on the map', '自動生成のおおよその座標（約 500m）。地図ではこれを使用']],
+      ['created_at, updated_at', 'timestamptz', C.auto],
+    ],
+  },
+  listing_photos: {
+    desc: ['家具照片的地址（图片文件本身在 Storage）。', 'Photo URLs (the image files live in Storage).', '写真の URL（画像ファイル本体は Storage）。'],
+    rule: ['所有人可读；只有该家具的卖家能增删改。删除家具时自动删除记录（但不会删 Storage 里的文件）。', 'Anyone can read; only the item\'s seller can add, edit, delete. Rows are deleted with the listing (Storage files are not).', '誰でも閲覧可。出品者のみ追加・編集・削除可。家具削除時に行も削除（Storage のファイルは残る）。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['listing_id', 'uuid', ''],
+      ['url', 'text', ['Storage 的公开地址（getPublicUrl）', 'Public URL from Storage (getPublicUrl)', 'Storage の公開 URL（getPublicUrl）']],
+      ['sort_order', 'int', ['顺序，0 = 封面', 'Order, 0 = cover photo', '順番、0 = カバー写真']],
+    ],
+  },
+  listing_addresses: {
+    desc: ['精确交接地址，单独存放以保护隐私。', 'Exact handover address, stored separately for privacy.', '正確な受け渡し住所。プライバシー保護のため別テーブル。'],
+    rule: ['只有卖家和"预约已确认/已完成"的买家能读，其他人读到空结果（不报错）；卖家可新增、修改，目前不能删除。', 'Only the seller and buyers with a confirmed / completed reservation can read; others get an empty result (no error). The seller can insert and update; deleting is not allowed yet.', '出品者と予約確定・完了済みの買い手のみ閲覧可（他は空の結果）。出品者は追加・更新可、削除は現在不可。'],
+    cols: [
+      ['listing_id', 'uuid', ['主键，每件家具一条', 'Primary key, one per listing', '主キー（家具ごとに 1 件）']],
+      ['address', 'text', ['必填', 'Required', '必須']],
+      ['note', 'text', ['如"在宿舍前台交接"', 'e.g. "meet at the dorm front desk"', '例：「寮の受付で受け渡し」']],
+    ],
+  },
+  bundles: {
+    desc: ['打包出售：把 listings.bundle_id 设为这里的 id，就能把多件家具归到一起。', 'Bundles: set listings.bundle_id to group several items.', 'セット販売：listings.bundle_id にこの id を入れて複数の家具をまとめる。'],
+    rule: ['同 listings。', 'Same as listings.', 'listings と同じ。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['seller_id', 'uuid', ['必须等于当前用户', 'Must be the current user', '現在のユーザーであること']],
+      ['title', 'text', ''],
+      ['bundle_price', 'int', ['打包价', 'Bundle price', 'セット価格']],
+      ['status', 'text', ['同 listings.status', 'Same values as listings.status', 'listings.status と同じ値']],
+      ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  reservations: {
+    desc: ['预约。数据库会保证：家具必须是 available；同一买家对同一家具只能有一个申请中的预约；一件家具同时只能有一个已确认的预约。', 'Reservations. The database enforces: the item must be available; one pending request per buyer per item; only one confirmed reservation per item at a time.', '予約。DB 側で保証：家具が available であること、同じ買い手は同じ家具に申請中を 1 件まで、確定済み予約は家具ごとに 1 件まで。'],
+    rule: ['买卖双方可读；买家可新增；状态只能通过 update_reservation 函数修改。', 'Buyer and seller can read; the buyer can insert; status changes only via update_reservation.', '売り手・買い手が閲覧可。買い手が追加可。状態変更は update_reservation 関数のみ。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['listing_id', 'uuid', ''],
+      ['buyer_id', 'uuid', ['必须等于当前用户', 'Must be the current user', '現在のユーザーであること']],
+      ['seller_id', 'uuid', ['自动填写，不用传', 'Filled automatically — don\'t send it', '自動設定（送信不要）']],
+      ['pickup_date', 'date', ['取货日，不能晚于 available_until', 'Pickup date, not after available_until', '受け取り日（available_until 以前）']],
+      ['note', 'text', ['给卖家的备注', 'Note to the seller', '出品者へのメモ']],
+      ['status', 'text', ['总是从 pending 开始', 'Always starts as pending', '常に pending から開始']],
+      ['created_at, confirmed_at, completed_at', 'timestamptz', C.auto],
+    ],
+  },
+  conversations: {
+    desc: ['买卖双方的对话。每个（家具, 买家）组合只有一个对话。', 'Buyer–seller conversations. One per (listing, buyer).', '売り手と買い手の会話。（家具, 買い手）ごとに 1 件。'],
+    rule: ['只有双方能读；买家发起，seller_id 必须是该家具真正的卖家。', 'Only the two participants can read; the buyer creates it and seller_id must be the listing\'s real seller.', '当事者 2 人のみ閲覧可。買い手が作成し、seller_id は実際の出品者であること。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['listing_id', 'uuid', ['在聊的家具', 'Item being discussed', '話題の家具']],
+      ['buyer_id, seller_id', 'uuid', ''],
+      ['last_message_at', 'timestamptz', ['有新消息时自动更新，用来给对话列表排序', 'Updated automatically on new messages — use to sort the list', '新着時に自動更新。一覧の並び替えに使用']],
+      ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  messages: {
+    desc: ['聊天消息。已开启 Realtime。', 'Chat messages. Realtime enabled.', 'チャットメッセージ。Realtime 有効。'],
+    rule: ['只有对话双方能读、能发；sender_id 必须是自己；只能把对方发来的消息标为已读。', 'Only the participants can read and send; sender_id must be yourself; you can only mark the other person\'s messages as read.', '当事者のみ閲覧・送信可。sender_id は自分。既読にできるのは相手のメッセージのみ。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['conversation_id', 'uuid', ''],
+      ['sender_id', 'uuid', ['必须等于当前用户', 'Must be the current user', '現在のユーザーであること']],
+      ['body', 'text', ['1–2000 字', '1–2000 characters', '1〜2000 文字']],
+      ['read_at', 'timestamptz | null', ['接收方读过后设置', 'Set by the receiver after reading', '受信者が既読時に設定']],
+      ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  notifications: {
+    desc: ['通知，由数据库触发器自动生成（预约申请、预约状态变化、新消息）。已开启 Realtime。', 'Notifications, generated automatically by database triggers (reservation requests, status changes, new messages). Realtime enabled.', '通知。DB トリガーで自動生成（予約申請・状態変更・新着メッセージ）。Realtime 有効。'],
+    rule: ['只能读自己的、把自己的标为已读；前端不需要新增。', 'Users can only read their own and mark them as read; the frontend never inserts.', '自分の通知のみ閲覧・既読化可。フロントからの追加は不要。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['user_id', 'uuid', ['接收人', 'Recipient', '受信者']],
+      ['type', 'text', ['见取值约定', 'See conventions', '約束事を参照']],
+      ['payload', 'jsonb', ['reservation_id / listing_id / conversation_id / message_id', 'reservation_id / listing_id / conversation_id / message_id', 'reservation_id / listing_id / conversation_id / message_id']],
+      ['read_at', 'timestamptz | null', ''],
+      ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  reports: {
+    desc: ['举报。', 'Reports.', '通報。'],
+    rule: ['登录用户可以提交；前端读不到任何举报记录。', 'Logged-in users can submit; nobody can read reports from the frontend.', 'ログインユーザーは送信可。フロントから閲覧は不可。'],
+    cols: [
+      ['id', 'uuid', ''],
+      ['reporter_id', 'uuid', ['必须等于当前用户', 'Must be the current user', '現在のユーザーであること']],
+      ['target_type', 'text', ['listing / user / message', 'listing / user / message', 'listing / user / message']],
+      ['target_id', 'uuid', ''],
+      ['reason', 'text', ''],
+      ['status', 'text', ['open / reviewed / closed', 'open / reviewed / closed', 'open / reviewed / closed']],
+    ],
+  },
+  'listing-photos (Storage)': {
+    desc: ['图片存储桶（不是数据表）。上传后用 getPublicUrl 拿到地址，再写进 listing_photos。', 'Image storage bucket (not a table). After uploading, get the URL with getPublicUrl and save it in listing_photos.', '画像用ストレージバケット（テーブルではない）。アップロード後 getPublicUrl で URL を取得し listing_photos に保存。'],
+    rule: ['所有人可看图；只能上传、删除自己文件夹（第一层是自己的用户 id）里的文件。', 'Anyone can view images; users can only upload / delete inside their own folder (first level = their user id).', '画像は誰でも閲覧可。アップロード・削除は自分のフォルダ（最上位が自分のユーザー ID）内のみ。'],
+    cols: [
+      ['path', 'text', ['<user_id>/<listing_id>/<文件名>.jpg', '<user_id>/<listing_id>/<file>.jpg', '<user_id>/<listing_id>/<ファイル名>.jpg']],
+    ],
+  },
+};
+
+const FUNCS = {
+  nearby_listings: {
+    sig: 'nearby_listings(lat, lng, radius_km = 3, max_price?, category_filter?, available_by?)',
+    ret: 'id, title, category, price, area_name, public_lat, public_lng, available_from, available_until, bundle_id, cover_photo, distance_km',
+    desc: ['返回某个点附近、状态为 available 的家具，按距离排序。只提供数据，参数和返回字段可以按地图的需要调整。', 'Returns available items near a point, sorted by distance. It only provides data; parameters and fields can be adjusted to fit the map.', '指定地点付近の available な家具を距離順で返す。データ提供のみで、引数や項目は地図に合わせて調整可。'],
+  },
+  update_reservation: {
+    sig: "update_reservation(reservation_id uuid, action text)",
+    ret: ['更新后的 reservations 行', 'The updated reservations row', '更新後の reservations 行'],
+    desc: ["action：'confirm' | 'reject' | 'complete'（卖家），'cancel'（买家或卖家）。confirm 后家具变 reserved、同一家具的其他申请自动拒绝；取消已确认的预约，家具恢复 available；complete 后家具变 sold。不合法的操作会返回带说明的错误。",
+           "action: 'confirm' | 'reject' | 'complete' (seller), 'cancel' (buyer or seller). confirm → item becomes reserved and other pending requests are rejected; cancelling a confirmed one → item back to available; complete → item becomes sold. Invalid actions return a readable error.",
+           "action：'confirm' | 'reject' | 'complete'（出品者）、'cancel'（双方）。confirm で家具は reserved、同じ家具の他の申請は自動拒否。確定済みをキャンセルすると available に戻る。complete で sold。不正な操作はエラーを返す。"],
+  },
+  my_listing_location: {
+    sig: 'my_listing_location(listing_id uuid)',
+    ret: 'lat, lng',
+    desc: ['卖家读取自己家具的真实坐标（编辑位置时用）。不是自己的家具会返回空。', 'Lets the seller read the real coordinates of their own item (for editing). Returns empty for other people\'s items.', '出品者が自分の家具の実座標を取得（位置編集用）。他人の家具は空を返す。'],
+  },
+};
+
+const DEV = {
+  connect: {
+    note: ['前端只用 Project URL 和 anon / publishable key；secret / service_role key 和数据库密码绝不能放进前端或 Git。建议放在 .env 里。',
+           'The frontend only uses the Project URL and the anon / publishable key. Never put the secret / service_role key or the database password in frontend code or Git. Keep them in .env.',
+           'フロントで使うのは Project URL と anon / publishable key のみ。secret / service_role key や DB パスワードはフロントや Git に絶対に入れないこと。.env に置くのがおすすめ。'],
+    code: `// npm install @supabase/supabase-js
+import { createClient } from '@supabase/supabase-js'
+
+export const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,      // Project URL
+  import.meta.env.VITE_SUPABASE_ANON_KEY  // anon / publishable key
+)`,
+  },
+  auth: {
+    tables: ['profiles'],
+    note: ['登录账号由 Supabase Auth 管理（auth.users，前端读不到）。注册成功后，数据库会自动在 profiles 里建一条资料。',
+           'Login accounts are managed by Supabase Auth (auth.users, not readable from the frontend). After sign-up, the database automatically creates a row in profiles.',
+           'ログインアカウントは Supabase Auth が管理（auth.users はフロントから読めない）。登録後、profiles に自動で行が作成される。'],
+    code: `await supabase.auth.signUp({
+  email, password,
+  options: { data: { display_name: 'Alex' } }   // goes into profiles.display_name
+})
+await supabase.auth.signInWithPassword({ email, password })
+await supabase.auth.signOut()
+
+const { data: { user } } = await supabase.auth.getUser()   // user.id = profiles.id
+
+supabase.auth.onAuthStateChange((event, session) => {
+  // session?.user is the logged-in user, or null
+})`,
+  },
+  profile: {
+    tables: ['profiles'],
+    code: `const { data: me } = await supabase.from('profiles')
+  .select('*').eq('id', user.id).single()
+
+await supabase.from('profiles')
+  .update({ display_name: 'Alex', languages: ['en', 'ja'] })
+  .eq('id', user.id)
+
+// someone else's public profile (e.g. the seller on a detail page)
+const { data: seller } = await supabase.from('profiles')
+  .select('display_name, avatar_url, university, languages')
+  .eq('id', sellerId).single()`,
+  },
+  edit: {
+    tables: ['listings', 'listing_photos', 'listing_addresses', 'listing-photos (Storage)'],
+    funcs: ['my_listing_location'],
+    code: `// load the real location for editing (only works for your own item)
+const { data: loc } = await supabase.rpc('my_listing_location', { listing_id: id })  // [{ lat, lng }]
+
+await supabase.from('listings')
+  .update({ title, description, price, available_until, lat, lng })
+  .eq('id', id)
+
+await supabase.from('listing_addresses').upsert({ listing_id: id, address })
+
+// photos: sort_order 0 = cover. Reorder by rewriting sort_order
+await supabase.from('listing_photos').update({ sort_order: 0 }).eq('id', photoId)
+
+// delete a photo: the row AND the file in Storage
+await supabase.from('listing_photos').delete().eq('id', photoId)
+await supabase.storage.from('listing-photos').remove([path])   // path = part of url after /listing-photos/`,
+  },
+  post: {
+    tables: ['listings', 'listing_addresses', 'listing_photos', 'listing-photos (Storage)'],
+    code: `// never select('*') on listings — list the columns
+const COLS = 'id, seller_id, bundle_id, title, description, category, condition, price, status, ' +
+             'available_from, available_until, area_name, public_lat, public_lng, created_at'
+
+const { data: listing } = await supabase.from('listings')
+  .insert({
+    seller_id: user.id, title: 'IKEA desk', category: 'desk', condition: 'good',
+    price: 1000, available_until: '2027-03-31', area_name: 'Near Ookayama Station',
+    lat: 35.6074, lng: 139.6853            // real location (write-only)
+  })
+  .select(COLS).single()                   // returns public_lat / public_lng
+
+await supabase.from('listing_addresses')
+  .insert({ listing_id: listing.id, address: 'Ookayama Dorm A, Room 101' })
+
+// photo: upload the file, then save its URL
+const path = \`\${user.id}/\${listing.id}/\${Date.now()}.jpg\`   // must start with your user id
+await supabase.storage.from('listing-photos').upload(path, file)
+const { data: { publicUrl } } = supabase.storage.from('listing-photos').getPublicUrl(path)
+await supabase.from('listing_photos').insert({ listing_id: listing.id, url: publicUrl, sort_order: 0 })`,
+  },
+  bundles: {
+    tables: ['bundles', 'listings'],
+    code: `const { data: bundle } = await supabase.from('bundles')
+  .insert({ seller_id: user.id, title: 'Moving-out set', bundle_price: 3000 })
+  .select().single()
+
+// put an item into the bundle (null = remove it from the bundle)
+await supabase.from('listings').update({ bundle_id: bundle.id }).eq('id', listingId)
+
+// all items in a bundle
+const { data: items } = await supabase.from('listings').select(COLS).eq('bundle_id', bundle.id)`,
+  },
+  mine: {
+    tables: ['listings', 'listing_photos'],
+    code: `const { data: mine } = await supabase.from('listings')
+  .select(COLS)
+  .eq('seller_id', user.id)
+  .order('created_at', { ascending: false })
+
+await supabase.from('listings').update({ status: 'removed' }).eq('id', id)    // unlist
+await supabase.from('listings').update({ status: 'available' }).eq('id', id)  // relist
+
+// delete: photos rows, address and reservations are deleted automatically,
+// but remove the image files from Storage yourself first
+await supabase.storage.from('listing-photos').remove(paths)
+await supabase.from('listings').delete().eq('id', id)`,
+  },
+  search: {
+    tables: ['listings', 'listing_photos', 'profiles', 'listing_addresses', 'reports'],
+    funcs: ['nearby_listings'],
+    code: `const { data: results } = await supabase.rpc('nearby_listings', {
+  lat: 35.6074, lng: 139.6853, radius_km: 3,
+  max_price: 5000, category_filter: 'desk', available_by: '2027-04-01'   // optional
+})
+// each result: public_lat / public_lng for the marker, cover_photo, distance_km ...
+
+// detail page
+const { data: item } = await supabase.from('listings').select(COLS).eq('id', id).single()
+const { data: photos } = await supabase.from('listing_photos')
+  .select('url').eq('listing_id', id).order('sort_order')
+const { data: addr } = await supabase.from('listing_addresses')
+  .select('address, note').eq('listing_id', id).maybeSingle()   // null until reservation is confirmed
+
+// report
+await supabase.from('reports')
+  .insert({ reporter_id: user.id, target_type: 'listing', target_id: id, reason })`,
+  },
+  resv: {
+    tables: ['reservations', 'listing_addresses'],
+    funcs: ['update_reservation'],
+    code: `// buyer: request (seller_id and status are set automatically)
+await supabase.from('reservations')
+  .insert({ listing_id, buyer_id: user.id, pickup_date: '2027-03-20', note: 'Evening is fine' })
+
+// lists — embed the listing title
+const { data: received } = await supabase.from('reservations')
+  .select('id, status, pickup_date, note, buyer_id, seller_id, listings(title)')
+  .eq('seller_id', user.id)          // or .eq('buyer_id', user.id)
+  .order('created_at', { ascending: false })
+
+// every status change goes through the function
+await supabase.rpc('update_reservation', { reservation_id: id, action: 'confirm' })
+// action: 'confirm' | 'reject' | 'complete' (seller)   'cancel' (buyer or seller)`,
+  },
+  chat: {
+    tables: ['conversations', 'messages'],
+    code: `// start (or reuse) a conversation — one per (listing, buyer)
+const { data: existing } = await supabase.from('conversations')
+  .select('id').eq('listing_id', listingId).eq('buyer_id', user.id).maybeSingle()
+const conv = existing ?? (await supabase.from('conversations')
+  .insert({ listing_id: listingId, buyer_id: user.id, seller_id: sellerId })
+  .select('id').single()).data
+
+// conversation list
+const { data: convs } = await supabase.from('conversations')
+  .select('id, buyer_id, seller_id, last_message_at, listings(title)')
+  .order('last_message_at', { ascending: false })
+
+await supabase.from('messages').insert({ conversation_id: conv.id, sender_id: user.id, body: 'Hi!' })
+
+// real-time: new messages in this conversation
+supabase.channel('chat-' + conv.id)
+  .on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages', filter: \`conversation_id=eq.\${conv.id}\` },
+      (payload) => showMessage(payload.new))
+  .subscribe()
+
+// mark the other person's messages as read
+await supabase.from('messages').update({ read_at: new Date().toISOString() })
+  .eq('conversation_id', conv.id).neq('sender_id', user.id).is('read_at', null)`,
+  },
+  notif: {
+    tables: ['notifications'],
+    code: `const { data: list } = await supabase.from('notifications')
+  .select('id, type, payload, read_at, created_at')
+  .order('created_at', { ascending: false }).limit(50)
+
+// unread badge
+const { count } = await supabase.from('notifications')
+  .select('id', { count: 'exact', head: true }).is('read_at', null)
+
+await supabase.from('notifications').update({ read_at: new Date().toISOString() })
+  .eq('user_id', user.id).is('read_at', null)
+
+// real-time
+supabase.channel('notif-' + user.id)
+  .on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'notifications', filter: \`user_id=eq.\${user.id}\` },
+      (payload) => notify(payload.new.type, payload.new.payload))
+  .subscribe()`,
+  },
+  perm: {
+    note: ['这些检查对应每张表的"权限"规则。前端代码里不需要自己做这些判断，数据库会挡住；但前端要处理被挡住时返回的错误或空结果。',
+           'These checks match each table\'s access rules. The frontend doesn\'t need to enforce them itself — the database blocks it — but it should handle the error or empty result that comes back.',
+           'これらは各テーブルの権限ルールに対応します。フロント側で判定する必要はありません（DB が防ぎます）が、返ってくるエラーや空の結果は処理してください。'],
+  },
+};
+
+function colTable(cols) {
+  return `<table class="devCols"><tr><th>${t('thCol')}</th><th>${t('thType')}</th><th>${t('thNote')}</th></tr>${
+    cols.map(([n, ty, note]) => `<tr><td><code>${esc(n)}</code></td><td class="ty">${esc(ty)}</td><td>${esc(tr(note) || '')}</td></tr>`).join('')}</table>`;
+}
+function tableBlock(name) {
+  const s = SCHEMA[name];
+  return `<div class="devTable"><div class="devTName"><code>${esc(name)}</code></div>
+    <p>${esc(tr(s.desc))}</p>
+    <p class="devRuleLine"><b>${t('devRule')}:</b> ${esc(tr(s.rule))}</p>
+    ${colTable(s.cols)}</div>`;
+}
+function funcBlock(name) {
+  const f = FUNCS[name];
+  return `<div class="devTable"><div class="devTName"><code>${esc(f.sig)}</code></div>
+    <p>${esc(tr(f.desc))}</p>
+    <p class="devRuleLine"><b>${t('returns')}:</b> <code>${esc(tr(f.ret))}</code></p></div>`;
+}
+function codeBlock(code) {
+  return `<div class="devCode"><button class="sm copyBtn">${t('copy')}</button><pre><code>${esc(code)}</code></pre></div>`;
+}
+
+function renderDevAll() {
+  applyStatic();
+  document.querySelectorAll('.dev[data-dev]').forEach((box) => {
+    const d = DEV[box.dataset.dev]; if (!d) return;
+    const open = box.querySelector('details')?.open ? 'open' : '';
+    const tags = [...(d.tables || []), ...(d.funcs || []).map((f) => f + '()')].map((x) => `<code>${esc(x)}</code>`).join(' ');
+    box.innerHTML = `<details ${open}><summary>🛠 ${t('devSummary')} ${tags ? '<span class="devTags">' + tags + '</span>' : ''}</summary>
+      ${d.note ? `<p class="devNote">${esc(tr(d.note))}</p>` : ''}
+      ${d.tables?.length ? `<h4>${t('devTables')}</h4>` + d.tables.map(tableBlock).join('') : ''}
+      ${d.funcs?.length ? `<h4>${t('devFuncs')}</h4>` + d.funcs.map(funcBlock).join('') : ''}
+      ${d.code ? `<h4>${t('devCode')}</h4>` + codeBlock(d.code) : ''}
+    </details>`;
+  });
+  $('schemaOut').innerHTML = `
+    <p class="hint">${esc(t('schemaIntro'))}</p>
+    <h3>${t('convTitle')}</h3>
+    <table class="devCols conv"><tr><th>${t('convKey')}</th><th>${t('convVal')}</th><th>${t('thNote')}</th></tr>${
+      CONVENTIONS.map(([n, v, note]) => `<tr><td><code>${esc(n)}</code></td><td class="ty">${esc(v)}</td><td>${esc(tr(note))}</td></tr>`).join('')}</table>
+    <h3>${t('tablesTitle')}</h3>
+    ${Object.keys(SCHEMA).map(tableBlock).join('')}
+    <h3>${t('funcTitle')}</h3>
+    ${Object.keys(FUNCS).map(funcBlock).join('')}
+    <h3>${t('devCode')}</h3>
+    ${codeBlock(DEV.connect.code)}`;
+}
+
+// copy buttons (delegated)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('.copyBtn'); if (!b) return;
+  const text = b.parentElement.querySelector('code').textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  b.textContent = t('copied'); setTimeout(() => { b.textContent = t('copy'); }, 1200);
+});
+
+// show / hide all dev notes
+const devOn = store.get('rehome.dev') !== '0';
+$('devToggle').checked = devOn;
+document.body.classList.toggle('hide-dev', !devOn);
+$('devToggle').onchange = () => {
+  document.body.classList.toggle('hide-dev', !$('devToggle').checked);
+  store.set('rehome.dev', $('devToggle').checked ? '1' : '0');
+};
+
+// =================================================================== built-in user guide (中文 / English)
+const GUIDE = {
+  zh: `
+<h2>Tokyo Re:Home 测试网页使用说明</h2>
+<p class="lead">这个网页用来在没有正式前端的情况下，把后端的每个功能都点一遍：发布家具、地图搜索、预约、聊天、通知，以及权限检查。它只是测试工具，不是最终的网站。</p>
+
+<h3>1. 准备</h3>
+<ul>
+<li><b>打开方式：</b>用 Chrome 直接打开这个文件，不需要安装任何东西。电脑需要联网。</li>
+<li><b>语言：</b>右上角可切换 中文 / English / 日本語。</li>
+<li><b>连接信息：</b>向负责后端的同学要 <b>Project URL</b> 和 <b>anon / publishable key</b>，以及测试账号。</li>
+<li><b>右侧黑色面板是操作日志：</b>绿色 ✓ 成功，红色 ✗ 失败，紫色是实时推送。遇到问题把日志截图发给负责后端的同学。</li>
+<li><b>开发说明：</b>每个卡片底部的"🛠 开发说明"可以展开，里面有这个功能用到的表、字段、权限规则和示例代码。"数据库结构"标签页里有全部的表。顶部的"显示开发说明"开关可以一键隐藏它们。</li>
+</ul>
+
+<h3>2. 连接与登录（"连接与账号"）</h3>
+<ol>
+<li>填入 Project URL 和 key，点<b>连接</b>。会保存在浏览器里，下次自动连接。<b>不要</b>填 secret / service_role key。</li>
+<li>输入邮箱和密码，点<b>登录</b>。</li>
+<li>在<b>我的资料</b>里可以修改显示名、学校、语言。</li>
+</ol>
+<p><b>注册：</b>Supabase 会拒绝 <code>test.com</code> 这类假邮箱，免费版每小时也只能发 2 封验证邮件，日常测试请用已有账号登录。</p>
+<p><b>两个人的互动：</b>普通窗口登录卖家 A，再开一个<b>无痕窗口</b>（Ctrl + Shift + N）打开同一个文件，登录买家 B，两个窗口并排放。</p>
+
+<h3>3. 发布与管理家具</h3>
+<ol>
+<li>填写标题、类别、成色、价格（0 = 免费）、日期、区域名和描述。</li>
+<li><b>在地图上点一下</b>选择位置（真实位置，别人只能看到约 500 米范围的大致位置）。</li>
+<li>填写<b>精确交接地址</b>（只有预约被确认的买家能看到），选择照片，点<b>发布</b>。</li>
+</ol>
+<p><b>打包出售：</b>先创建打包，再在发布或编辑时的"打包"下拉框里选它。</p>
+<p><b>我发布的家具：</b>编辑 / 下架（搜不到但数据保留）/ 删除（照片、地址、预约一起删除，不能恢复）。</p>
+
+<h3>4. 编辑家具和照片</h3>
+<p>点<b>编辑</b>后，页面顶部出现蓝色编辑框。所有字段都能改，在地图上点一下可以改位置，改完点<b>保存修改</b>。</p>
+<p>照片的操作立即生效：第一张是<b>封面</b>；可以<b>设为封面</b>、用 ◀ ▶ 调整顺序、<b>删除</b>（同时删除存储里的文件）、在下方<b>追加照片</b>。</p>
+<p>已知限制：精确地址可以修改，但不能清空。</p>
+
+<h3>5. 地图搜索</h3>
+<p>在地图上点一下设置搜索中心，可选半径、最高价格、类别、取货日期，点<b>搜索</b>。只会搜到 available 的家具。每个结果可以：<b>详情</b>（预约确认前看不到地址）、<b>预约</b>、<b>联系卖家</b>（跳到消息）、<b>举报</b>。</p>
+
+<h3>6. 预约</h3>
+<table><tr><th>谁</th><th>状态</th><th>操作</th></tr>
+<tr><td>卖家</td><td>pending</td><td>确认、拒绝、取消</td></tr>
+<tr><td>卖家</td><td>confirmed</td><td>交接完成、取消</td></tr>
+<tr><td>买家</td><td>pending / confirmed</td><td>取消、查看地址</td></tr></table>
+<p>确认后：家具变 reserved，同一家具的其他申请自动拒绝，买家能看到地址。交接完成后家具变 sold。</p>
+
+<h3>7. 消息和通知</h3>
+<p><b>消息：</b>左边选对话，输入后回车发送。对方的消息会实时出现，对方读过后显示"已读"。</p>
+<p><b>通知：</b>预约申请、状态变化、新消息会自动生成通知，标签上的红色数字是未读数。</p>
+
+<h3>8. 权限自检</h3>
+<p>点<b>运行自检</b>，网页会尝试 16 种"不该被允许"的操作并显示通过 / 失败。全部通过说明权限正常；有失败请截图给负责后端的同学。自检不会修改别人的数据，最好在有了家具、预约和聊天之后再运行。</p>
+
+<h3>9. 推荐测试流程（约 10 分钟）</h3>
+<ol>
+<li>A（卖家）：登录，发布一件带照片和地址的家具。</li>
+<li>A：编辑描述和价格，追加照片并设为封面，再删掉一张。</li>
+<li>B（买家，无痕窗口）：登录，在地图搜索里找到它，确认改动生效、详情里看不到地址。</li>
+<li>B：预约，再联系卖家发一条消息。</li>
+<li>A：通知数字增加、消息实时出现；回复，然后确认预约。</li>
+<li>B：查看地址，现在能看到了。</li>
+<li>A：交接完成，家具变 sold。</li>
+<li>A 和 B 各运行一次权限自检，应该全部通过。</li>
+</ol>
+
+<h3>10. 常见问题</h3>
+<table><tr><th>现象</th><th>办法</th></tr>
+<tr><td><code>Email address "..." is invalid</code></td><td>Supabase 拒绝假邮箱，用已有测试账号登录</td></tr>
+<tr><td><code>email rate limit exceeded</code></td><td>免费版每小时只能发 2 封邮件，等一会儿或用已有账号</td></tr>
+<tr><td>地图空白或报错</td><td>点地图右上角的图层按钮换一个底图</td></tr>
+<tr><td>搜不到刚发布的家具</td><td>检查是否已下架或已被预约，以及搜索半径</td></tr>
+<tr><td>消息、通知不实时更新</td><td>看日志里有没有"已订阅实时通知"</td></tr>
+<tr><td>其他红色 ✗</td><td>截图日志发给负责后端的同学</td></tr></table>`,
+
+  en: `
+<h2>Tokyo Re:Home Test Console — User Guide</h2>
+<p class="lead">This page lets you try every backend feature before the real frontend exists: posting furniture, map search, reservations, chat, notifications, and a permission check. It is a testing tool only, not our final website.</p>
+
+<h3>1. Before you start</h3>
+<ul>
+<li><b>Opening it:</b> open this file directly in Chrome. Nothing to install. You need an internet connection.</li>
+<li><b>Language:</b> switch between 中文 / English / 日本語 in the top-right corner.</li>
+<li><b>Connection info:</b> ask the backend owner for the <b>Project URL</b>, the <b>anon / publishable key</b>, and a test account.</li>
+<li><b>The dark panel on the right is the activity log:</b> green ✓ = success, red ✗ = error, purple = real-time update. If something goes wrong, send a screenshot of the log to the backend owner.</li>
+<li><b>Dev notes:</b> expand "🛠 Dev notes" at the bottom of each card to see the tables, columns, access rules and example code behind that feature. The "Database Schema" tab lists every table. Use the "Show dev notes" switch at the top to hide them all.</li>
+</ul>
+
+<h3>2. Connect and log in ("Connect &amp; Account")</h3>
+<ol>
+<li>Enter the Project URL and key, then click <b>Connect</b>. They are saved in your browser. <b>Never</b> enter the secret / service_role key.</li>
+<li>Enter an email and password and click <b>Log in</b>.</li>
+<li>Under <b>My profile</b> you can edit your display name, university and languages.</li>
+</ol>
+<p><b>Sign up:</b> Supabase rejects fake addresses like <code>test.com</code>, and the free plan only sends 2 confirmation emails per hour. For everyday testing, log in with an existing account.</p>
+<p><b>Two users at once:</b> log in as seller A in a normal window, open the same file in a <b>private / incognito window</b> (Ctrl + Shift + N) as buyer B, and put the windows side by side.</p>
+
+<h3>3. Post and manage furniture</h3>
+<ol>
+<li>Fill in the title, category, condition, price (0 = free), dates, area name and description.</li>
+<li><b>Click the map</b> to choose the location (real location; others only see an approximate area of about 500 m).</li>
+<li>Enter the <b>exact handover address</b> (only visible to buyers whose reservation is confirmed), choose photos and click <b>Post</b>.</li>
+</ol>
+<p><b>Bundles:</b> create a bundle, then pick it in the "Bundle" dropdown when posting or editing.</p>
+<p><b>My listings:</b> Edit / Unlist (hidden from search, data kept) / Delete (photos, address and reservations are deleted too; cannot be undone).</p>
+
+<h3>4. Edit an item and its photos</h3>
+<p>Click <b>Edit</b> and a blue panel opens at the top. Every field can be changed; click the map to move the location, then click <b>Save changes</b>.</p>
+<p>Photo actions apply immediately: the first photo is the <b>cover</b>; you can <b>Set as cover</b>, reorder with ◀ ▶, <b>Delete</b> (the Storage file is deleted too) and <b>add photos</b> at the bottom.</p>
+<p>Known limitation: the exact address can be changed but not cleared.</p>
+
+<h3>5. Map search</h3>
+<p>Click the map to set the search center, optionally set radius, max price, category and pickup date, then click <b>Search</b>. Only available items are returned. Each result offers <b>Details</b> (address hidden until confirmed), <b>Reserve</b>, <b>Contact seller</b> (opens Messages) and <b>Report</b>.</p>
+
+<h3>6. Reservations</h3>
+<table><tr><th>Who</th><th>Status</th><th>Actions</th></tr>
+<tr><td>Seller</td><td>pending</td><td>Confirm, Reject, Cancel</td></tr>
+<tr><td>Seller</td><td>confirmed</td><td>Mark completed, Cancel</td></tr>
+<tr><td>Buyer</td><td>pending / confirmed</td><td>Cancel, View address</td></tr></table>
+<p>After confirming: the item becomes reserved, other requests for it are rejected automatically, and the buyer can see the address. Mark completed changes the item to sold.</p>
+
+<h3>7. Messages and notifications</h3>
+<p><b>Messages:</b> pick a conversation on the left, type and press Enter. Messages from the other person appear instantly and yours show "Read" once opened.</p>
+<p><b>Notifications:</b> created automatically for reservation requests, status changes and new messages. The red number on the tab is the unread count.</p>
+
+<h3>8. Permission check</h3>
+<p>Click <b>Run check</b>. The page tries 16 things that should NOT be allowed and shows Pass / Fail for each. All pass = the access rules work; any fail = screenshot it and send it to the backend owner. It never changes other people's data. Run it after you have items, reservations and chats.</p>
+
+<h3>9. Recommended test run (about 10 minutes)</h3>
+<ol>
+<li>A (seller): log in and post an item with photos and an address.</li>
+<li>A: edit the description and price, add a photo and set it as cover, delete another.</li>
+<li>B (buyer, incognito): log in, find it in Map Search, check the edits show and the address is hidden.</li>
+<li>B: Reserve, then Contact seller and send a message.</li>
+<li>A: the notification count goes up and the message appears instantly; reply and Confirm.</li>
+<li>B: View address — it is visible now.</li>
+<li>A: Mark completed; the item becomes sold.</li>
+<li>Run the permission check in both A and B — everything should pass.</li>
+</ol>
+
+<h3>10. Troubleshooting</h3>
+<table><tr><th>Problem</th><th>Fix</th></tr>
+<tr><td><code>Email address "..." is invalid</code></td><td>Supabase rejects fake emails; log in with an existing test account</td></tr>
+<tr><td><code>email rate limit exceeded</code></td><td>Free plan sends only 2 emails per hour; wait or use an existing account</td></tr>
+<tr><td>Blank map or map error</td><td>Use the layers button in the map's top-right corner to switch base map</td></tr>
+<tr><td>New item not found in search</td><td>Check it isn't unlisted or reserved, and the search radius</td></tr>
+<tr><td>Messages / notifications not live</td><td>Check the log says "Subscribed to real-time notifications"</td></tr>
+<tr><td>Any other red ✗</td><td>Send a screenshot of the log to the backend owner</td></tr></table>`,
+};
+
+let guideLang = lang === 'zh' ? 'zh' : 'en';
+function openGuide() {
+  guideLang = lang === 'zh' ? 'zh' : 'en';
+  renderGuide();
+  $('guideModal').classList.add('on');
+}
+function renderGuide() {
+  $('guideBody').innerHTML = GUIDE[guideLang];
+  document.querySelectorAll('#guideLangs button').forEach((b) => b.classList.toggle('on', b.dataset.gl === guideLang));
+  $('guideBody').scrollTop = 0;
+}
+document.querySelectorAll('#guideLangs button').forEach((b) => b.onclick = () => { guideLang = b.dataset.gl; renderGuide(); });
+$('btnGuide').onclick = openGuide;
+$('btnGuide2').onclick = openGuide;
+$('guideClose').onclick = () => $('guideModal').classList.remove('on');
+$('guideModal').onclick = (e) => { if (e.target === $('guideModal')) $('guideModal').classList.remove('on'); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('guideModal').classList.remove('on'); });
+
+renderDevAll();
+
+$('btnClearLog').onclick = () => { $('log').innerHTML = ''; };
+</script>
+</body>
+</html>
