@@ -214,6 +214,12 @@
       <div><label data-i18n="lblEmail"></label><input id="authEmail" value="a@test.com"></div>
       <div><label data-i18n="lblPassword"></label><input id="authPw" type="password"></div>
       <div><label data-i18n="lblSignupName"></label><input id="authName"></div>
+      <div><label data-i18n="lblSignupGender"></label><select id="authGender">
+        <option value="" data-i18n="gNone"></option>
+        <option value="prefer_not_to_say" data-i18n="gPrefer"></option>
+        <option value="male" data-i18n="gMale"></option>
+        <option value="female" data-i18n="gFemale"></option></select></div>
+      <div><label data-i18n="lblSignupAddr"></label><input id="authAddr"></div>
     </div>
     <button class="btn" id="btnLogin" data-i18n="btnLogin"></button>
     <button class="btn sec" id="btnSignup" data-i18n="btnSignup"></button>
@@ -228,6 +234,12 @@
       <div><label data-i18n="lblUniversity"></label><input id="pfUni"></div>
       <div><label data-i18n="lblLanguages"></label><input id="pfLang" placeholder="en, zh, ja"></div>
       <div><label data-i18n="lblAvatar"></label><input id="pfAvatar"></div>
+      <div><label data-i18n="lblGender"></label><select id="pfGender">
+        <option value="prefer_not_to_say" data-i18n="gPrefer"></option>
+        <option value="male" data-i18n="gMale"></option>
+        <option value="female" data-i18n="gFemale"></option></select></div>
+      <div><label data-i18n="lblAddress"></label><input id="pfAddr"></div>
+      <div><label data-i18n="lblVerified"></label><div id="pfVerified" style="padding:7px 0"></div></div>
     </div>
     <button class="btn" id="btnSaveProfile" data-i18n="btnSaveProfile"></button>
     <button class="btn sec" id="btnLoadProfiles" data-i18n="btnLoadProfiles"></button>
@@ -449,13 +461,26 @@ const I18N = {
   btnLogin: ['登录', 'Log in', 'ログイン'],
   btnSignup: ['注册新账号', 'Sign up', '新規登録'],
   btnLogout: ['退出登录', 'Log out', 'ログアウト'],
-  pfTitle: ['3. 我的资料（profiles）', '3. My profile (profiles)', '3. プロフィール（profiles）'],
+  pfTitle: ['3. 我的资料（profiles / profile_private）', '3. My profile (profiles / profile_private)', '3. プロフィール（profiles / profile_private）'],
   lblDisplayName: ['显示名', 'Display name', '表示名'],
   lblUniversity: ['学校', 'University', '大学'],
   lblLanguages: ['语言（逗号分隔）', 'Languages (comma-separated)', '言語（カンマ区切り）'],
   lblAvatar: ['头像 URL', 'Avatar URL', 'アバター URL'],
   btnSaveProfile: ['保存资料', 'Save profile', 'プロフィールを保存'],
   btnLoadProfiles: ['查看所有用户资料', 'View all profiles', '全ユーザーのプロフィール'],
+  lblSignupGender: ['性别（注册时选填）', 'Gender (optional at sign-up)', '性別（登録時は任意）'],
+  lblSignupAddr: ['地址（注册时选填）', 'Address (optional at sign-up)', '住所（登録時は任意）'],
+  lblGender: ['性别（仅本人可见）', 'Gender (only visible to you)', '性別（本人のみ閲覧可）'],
+  lblAddress: ['地址（仅本人可见）', 'Address (only visible to you)', '住所（本人のみ閲覧可）'],
+  lblVerified: ['认证状态（不能自己修改）', 'Verification (cannot be changed by you)', '認証状態（自分では変更不可）'],
+  gNone: ['（不填）', '(leave empty)', '（未入力）'],
+  gPrefer: ['不愿透露', 'Prefer not to say', '回答しない'],
+  gMale: ['男', 'Male', '男性'],
+  gFemale: ['女', 'Female', '女性'],
+  verified: ['✓ 已认证', '✓ Verified', '✓ 認証済み'],
+  notVerified: ['未认证', 'Not verified', '未認証'],
+  thVerified: ['认证', 'Verified', '認証'],
+  noPrivate: ['没找到 profile_private 记录（迁移 002 可能还没运行）', 'No profile_private row found (migration 002 may not have been run)', 'profile_private の行がありません（移行 002 が未実行の可能性）'],
   thName: ['显示名', 'Name', '表示名'], thUni: ['学校', 'University', '大学'], thLang: ['语言', 'Languages', '言語'],
   me: ['（我）', '(me)', '（自分）'],
 
@@ -649,6 +674,9 @@ const I18N = {
   p_reports: ['看不到举报记录', 'Cannot read reports', '通報記録を読めない'],
   p_domains: ['看不到邮箱域名设置表', 'Cannot read email-domain settings', 'メールドメイン設定を読めない'],
   p_pfOther: ['改不了别人的资料', 'Cannot edit others’ profiles', '他人のプロフィールを編集できない'],
+  p_verifySelf: ['不能自己修改认证状态', 'Cannot change own verification status', '自分の認証状態を変更できない'],
+  p_privOther: ['看不到别人的性别和地址', 'Cannot read others’ gender / address', '他人の性別・住所を読めない'],
+  p_privEditOther: ['改不了别人的性别和地址', 'Cannot edit others’ gender / address', '他人の性別・住所を編集できない'],
   p_upOther: ['不能上传到别人的图片文件夹', 'Cannot upload to someone else’s photo folder', '他人の写真フォルダにアップロードできない'],
   p_upMine: ['可以上传到自己的图片文件夹', 'Can upload to own photo folder', '自分の写真フォルダにアップロードできる'],
   d_blocked: ['被拒绝', 'Blocked', '拒否されました'],
@@ -859,7 +887,11 @@ $('btnSignup').onclick = async () => {
   if (!sb) return log(t('needConnect'), 'err');
   const { data, error } = await sb.auth.signUp({
     email: $('authEmail').value.trim(), password: $('authPw').value,
-    options: { data: { display_name: $('authName').value.trim() || undefined } },
+    options: { data: {
+      display_name: $('authName').value.trim() || undefined,
+      gender: $('authGender').value || undefined,
+      address: $('authAddr').value.trim() || undefined,
+    } },
   });
   if (!check(error, t('signupOk'))) return;
   if (!data.session) log(t('signupConfirm'));
@@ -868,13 +900,21 @@ $('btnLogout').onclick = async () => { if (sb) { await sb.auth.signOut(); log(t(
 
 // =================================================================== profile
 async function loadProfile() {
-  const { data, error } = await sb.from('profiles').select('*').eq('id', me.id).maybeSingle();
+  const { data, error } = await sb.from('profiles')
+    .select('id, display_name, avatar_url, university, languages, is_verified').eq('id', me.id).maybeSingle();
   if (!check(error)) return;
   if (!data) return log('✗ ' + t('noProfile'), 'err');
   $('pfName').value = data.display_name || '';
   $('pfUni').value = data.university || '';
   $('pfLang').value = (data.languages || []).join(', ');
   $('pfAvatar').value = data.avatar_url || '';
+  $('pfVerified').innerHTML = data.is_verified ? `<span class="pill confirmed">${t('verified')}</span>` : `<span class="pill">${t('notVerified')}</span>`;
+  // 私密资料：只有本人能读 / private part: only readable by the user
+  const { data: priv, error: e2 } = await sb.from('profile_private').select('gender, address').eq('id', me.id).maybeSingle();
+  if (!check(e2)) return;
+  if (!priv) return log('✗ ' + t('noPrivate'), 'err');
+  $('pfGender').value = priv.gender || 'prefer_not_to_say';
+  $('pfAddr').value = priv.address || '';
 }
 $('btnSaveProfile').onclick = async () => {
   if (!need()) return;
@@ -884,14 +924,19 @@ $('btnSaveProfile').onclick = async () => {
     languages: $('pfLang').value.split(',').map((s) => s.trim()).filter(Boolean),
     avatar_url: $('pfAvatar').value.trim() || null,
   }).eq('id', me.id);
-  check(error, t('profileSaved'));
+  if (!check(error)) return;
+  const { error: e2 } = await sb.from('profile_private').update({
+    gender: $('pfGender').value,
+    address: $('pfAddr').value.trim() || null,
+  }).eq('id', me.id);
+  check(e2, t('profileSaved'));
 };
 $('btnLoadProfiles').onclick = async () => {
   if (!sb) return log(t('needConnect'), 'err');
-  const { data, error } = await sb.from('profiles').select('id, display_name, university, languages').order('created_at');
+  const { data, error } = await sb.from('profiles').select('id, display_name, university, languages, is_verified').order('created_at');
   if (!check(error, t('profilesLoaded', { n: data?.length ?? 0 }))) return;
-  $('profilesOut').innerHTML = `<table><tr><th>${t('thName')}</th><th>${t('thUni')}</th><th>${t('thLang')}</th></tr>${
-    data.map((p) => `<tr><td>${esc(p.display_name)}${p.id === me?.id ? ' <span class="muted">' + t('me') + '</span>' : ''}</td><td>${esc(p.university)}</td><td>${esc((p.languages || []).join(', '))}</td></tr>`).join('')}</table>`;
+  $('profilesOut').innerHTML = `<table><tr><th>${t('thName')}</th><th>${t('thUni')}</th><th>${t('thLang')}</th><th>${t('thVerified')}</th></tr>${
+    data.map((p) => `<tr><td>${esc(p.display_name)}${p.id === me?.id ? ' <span class="muted">' + t('me') + '</span>' : ''}</td><td>${esc(p.university)}</td><td>${esc((p.languages || []).join(', '))}</td><td>${p.is_verified ? `<span class="pill confirmed">${t('verified')}</span>` : `<span class="muted">${t('notVerified')}</span>`}</td></tr>`).join('')}</table>`;
 };
 
 // =================================================================== photos
@@ -1403,6 +1448,23 @@ $('btnPerm').onclick = async () => {
     const { data, error } = await sb.from('profiles').update({ display_name: other[0].display_name }).eq('id', other[0].id).select('id');
     return error ? blocked(error) : [data.length === 0, 'd_rows', { n: data.length }];
   });
+  await test('p_verifySelf', async () => {
+    const { data: cur } = await sb.from('profiles').select('is_verified').eq('id', me.id).single();
+    // 写回当前值：即使规则失效也不会改变状态 / writes the current value back, so nothing changes even if the rule fails
+    const { data, error } = await sb.from('profiles').update({ is_verified: cur?.is_verified ?? false }).eq('id', me.id).select('id');
+    return error ? blocked(error) : [data.length === 0, data.length ? 'd_leak' : 'd_rows', { n: data.length }];
+  });
+  await test('p_privOther', async () => {
+    const { data, error } = await sb.from('profile_private').select('id').neq('id', me.id);
+    if (error) return [false, 'd_error', {}, error.message];
+    return visible(data.length, data.length);
+  });
+  await test('p_privEditOther', async () => {
+    const { data: other } = await sb.from('profiles').select('id').neq('id', me.id).limit(1);
+    if (!other?.length) return [true, 'd_skip'];
+    const { data, error } = await sb.from('profile_private').update({ gender: 'prefer_not_to_say' }).eq('id', other[0].id).select('id');
+    return error ? blocked(error) : [data.length === 0, 'd_rows', { n: data.length }];
+  });
   await test('p_upOther', async () => {
     const path = `00000000-0000-0000-0000-000000000000/perm-test-${Date.now()}.txt`;
     const { error } = await sb.storage.from('listing-photos').upload(path, new Blob(['test'], { type: 'text/plain' }));
@@ -1486,7 +1548,18 @@ const SCHEMA = {
       ['avatar_url', 'text', ['头像地址', 'Avatar URL', 'アバター URL']],
       ['university', 'text', ['学校', 'University', '大学']],
       ['languages', 'text[]', ["数组，如 ['en','ja']", "Array, e.g. ['en','ja']", "配列 例：['en','ja']"]],
+      ['is_verified', 'boolean', ['认证学生标记，默认 false；用户不能自己修改，只能由后端设置（认证方式待定）', 'Verified-student flag, default false; users cannot change it, only the backend can (verification method TBD)', '認証済み学生フラグ（初期値 false）。ユーザーは変更不可、バックエンドのみ設定可（認証方法は未定）']],
       ['created_at', 'timestamptz', C.created],
+    ],
+  },
+  profile_private: {
+    desc: ['用户的私密资料（性别、地址）。注册时自动创建，与 profiles 一对一。', 'Private user details (gender, address). Created automatically on sign-up, one-to-one with profiles.', '非公開プロフィール（性別・住所）。登録時に自動作成、profiles と 1 対 1。'],
+    rule: ['只有本人能读、能改；别人读到空结果。', 'Only the user themself can read and update it; others get an empty result.', '本人のみ閲覧・更新可。他人には空の結果。'],
+    cols: [
+      ['id', 'uuid', ['= profiles.id', '= profiles.id', '= profiles.id']],
+      ['gender', 'text', ['prefer_not_to_say（默认）/ male / female；注册时可用 options.data.gender 指定', 'prefer_not_to_say (default) / male / female; can be set at sign-up via options.data.gender', 'prefer_not_to_say（初期値）/ male / female。登録時に options.data.gender で指定可']],
+      ['address', 'text', ['地址，可空；注册时可用 options.data.address 指定', 'Address, optional; can be set at sign-up via options.data.address', '住所（任意）。登録時に options.data.address で指定可']],
+      ['updated_at', 'timestamptz', C.auto],
     ],
   },
   listings: {
@@ -1645,13 +1718,17 @@ export const supabase = createClient(
 )`,
   },
   auth: {
-    tables: ['profiles'],
-    note: ['登录账号由 Supabase Auth 管理（auth.users，前端读不到）。注册成功后，数据库会自动在 profiles 里建一条资料。',
-           'Login accounts are managed by Supabase Auth (auth.users, not readable from the frontend). After sign-up, the database automatically creates a row in profiles.',
-           'ログインアカウントは Supabase Auth が管理（auth.users はフロントから読めない）。登録後、profiles に自動で行が作成される。'],
+    tables: ['profiles', 'profile_private'],
+    note: ['登录账号由 Supabase Auth 管理（auth.users，前端读不到）。注册成功后，数据库会自动在 profiles 和 profile_private 里各建一条记录。性别和地址注册时选填。',
+           'Login accounts are managed by Supabase Auth (auth.users, not readable from the frontend). After sign-up, the database automatically creates rows in profiles and profile_private. Gender and address are optional at sign-up.',
+           'ログインアカウントは Supabase Auth が管理（auth.users はフロントから読めない）。登録後、profiles と profile_private に自動で行が作成される。性別と住所は登録時は任意。'],
     code: `await supabase.auth.signUp({
   email, password,
-  options: { data: { display_name: 'Alex' } }   // goes into profiles.display_name
+  options: { data: {
+    display_name: 'Alex',   // → profiles.display_name
+    gender: 'female',       // optional: 'prefer_not_to_say' | 'male' | 'female'
+    address: 'Ookayama'     // optional → profile_private.address
+  } }
 })
 await supabase.auth.signInWithPassword({ email, password })
 await supabase.auth.signOut()
@@ -1663,17 +1740,27 @@ supabase.auth.onAuthStateChange((event, session) => {
 })`,
   },
   profile: {
-    tables: ['profiles'],
-    code: `const { data: me } = await supabase.from('profiles')
-  .select('*').eq('id', user.id).single()
+    tables: ['profiles', 'profile_private'],
+    code: `// public part (is_verified is read-only for users)
+const { data: me } = await supabase.from('profiles')
+  .select('id, display_name, avatar_url, university, languages, is_verified')
+  .eq('id', user.id).single()
+
+// private part (only the user can read it)
+const { data: priv } = await supabase.from('profile_private')
+  .select('gender, address').eq('id', user.id).single()
 
 await supabase.from('profiles')
   .update({ display_name: 'Alex', languages: ['en', 'ja'] })
   .eq('id', user.id)
 
+await supabase.from('profile_private')
+  .update({ gender: 'female', address: 'Ookayama 1-2-3' })
+  .eq('id', user.id)
+
 // someone else's public profile (e.g. the seller on a detail page)
 const { data: seller } = await supabase.from('profiles')
-  .select('display_name, avatar_url, university, languages')
+  .select('display_name, avatar_url, university, languages, is_verified')
   .eq('id', sellerId).single()`,
   },
   edit: {
@@ -1923,7 +2010,7 @@ const GUIDE = {
 <ol>
 <li>填入 Project URL 和 key，点<b>连接</b>。会保存在浏览器里，下次自动连接。<b>不要</b>填 secret / service_role key。</li>
 <li>输入邮箱和密码，点<b>登录</b>。</li>
-<li>在<b>我的资料</b>里可以修改显示名、学校、语言。</li>
+<li>在<b>我的资料</b>里可以修改显示名、学校、语言、性别和地址（性别和地址只有自己能看到），并查看认证状态。注册时也可以选填性别和地址。</li>
 </ol>
 <p><b>注册：</b>Supabase 会拒绝 <code>test.com</code> 这类假邮箱，免费版每小时也只能发 2 封验证邮件，日常测试请用已有账号登录。</p>
 <p><b>两个人的互动：</b>普通窗口登录卖家 A，再开一个<b>无痕窗口</b>（Ctrl + Shift + N）打开同一个文件，登录买家 B，两个窗口并排放。</p>
@@ -1957,7 +2044,7 @@ const GUIDE = {
 <p><b>通知：</b>预约申请、状态变化、新消息会自动生成通知，标签上的红色数字是未读数。</p>
 
 <h3>8. 权限自检</h3>
-<p>点<b>运行自检</b>，网页会尝试 16 种"不该被允许"的操作并显示通过 / 失败。全部通过说明权限正常；有失败请截图给负责后端的同学。自检不会修改别人的数据，最好在有了家具、预约和聊天之后再运行。</p>
+<p>点<b>运行自检</b>，网页会尝试 19 种"不该被允许"的操作并显示通过 / 失败。全部通过说明权限正常；有失败请截图给负责后端的同学。自检不会修改别人的数据，最好在有了家具、预约和聊天之后再运行。</p>
 
 <h3>9. 推荐测试流程（约 10 分钟）</h3>
 <ol>
@@ -1997,7 +2084,7 @@ const GUIDE = {
 <ol>
 <li>Enter the Project URL and key, then click <b>Connect</b>. They are saved in your browser. <b>Never</b> enter the secret / service_role key.</li>
 <li>Enter an email and password and click <b>Log in</b>.</li>
-<li>Under <b>My profile</b> you can edit your display name, university and languages.</li>
+<li>Under <b>My profile</b> you can edit your display name, university, languages, gender and address (gender and address are only visible to you), and see your verification status. Gender and address can also be filled in at sign-up.</li>
 </ol>
 <p><b>Sign up:</b> Supabase rejects fake addresses like <code>test.com</code>, and the free plan only sends 2 confirmation emails per hour. For everyday testing, log in with an existing account.</p>
 <p><b>Two users at once:</b> log in as seller A in a normal window, open the same file in a <b>private / incognito window</b> (Ctrl + Shift + N) as buyer B, and put the windows side by side.</p>
@@ -2031,7 +2118,7 @@ const GUIDE = {
 <p><b>Notifications:</b> created automatically for reservation requests, status changes and new messages. The red number on the tab is the unread count.</p>
 
 <h3>8. Permission check</h3>
-<p>Click <b>Run check</b>. The page tries 16 things that should NOT be allowed and shows Pass / Fail for each. All pass = the access rules work; any fail = screenshot it and send it to the backend owner. It never changes other people's data. Run it after you have items, reservations and chats.</p>
+<p>Click <b>Run check</b>. The page tries 19 things that should NOT be allowed and shows Pass / Fail for each. All pass = the access rules work; any fail = screenshot it and send it to the backend owner. It never changes other people's data. Run it after you have items, reservations and chats.</p>
 
 <h3>9. Recommended test run (about 10 minutes)</h3>
 <ol>

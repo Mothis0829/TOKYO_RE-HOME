@@ -1,5 +1,7 @@
 # Tokyo Re:Home — Backend Guide
 
+**English** | [中文](README.zh-CN.md)
+
 How to connect to the Tokyo Re:Home backend, what the database looks like, and how each module calls it.
 
 The backend runs on **[Supabase](https://supabase.com)** (PostgreSQL database + Auth + Storage + Realtime). There is no separate API server: the frontend calls the database directly with [`@supabase/supabase-js`](https://supabase.com/docs/reference/javascript), and access rules (Row Level Security) inside the database decide who can read or write what.
@@ -84,7 +86,8 @@ profiles ──< listings >── bundles
 
 | Table | What it stores | Who can read / write |
 |---|---|---|
-| `profiles` | Public user info. Created automatically on sign-up | Anyone reads; you edit only your own |
+| `profiles` | Public user info + verified badge. Created automatically on sign-up | Anyone reads; you edit only your own (not `is_verified`) |
+| `profile_private` | Gender and address. Created automatically on sign-up | Only the user themself |
 | `listings` | Furniture items | Anyone reads (unlisted: seller only); seller writes |
 | `listing_photos` | Photo URLs (files live in Storage) | Anyone reads; seller writes |
 | `listing_addresses` | Exact handover address | Seller, and buyers with a confirmed reservation |
@@ -144,11 +147,15 @@ All columns of every table are listed in the test console's **Database Schema** 
 **Tables:** `profiles` · **Auth:** Supabase Auth
 
 ```js
-// Sign up — a profiles row is created automatically
+// Sign up — profiles + profile_private rows are created automatically
 const { data, error } = await supabase.auth.signUp({
   email,
-  password,                                   // at least 6 characters
-  options: { data: { display_name: name } }   // saved to profiles.display_name
+  password,                       // at least 6 characters
+  options: { data: {
+    display_name: name,           // → profiles.display_name
+    gender,                       // optional: 'prefer_not_to_say' | 'male' | 'female'
+    address                       // optional → profile_private.address
+  } }
 })
 
 // Log in / log out
@@ -165,14 +172,22 @@ supabase.auth.onAuthStateChange((event, session) => {
 ```
 
 ```js
-// My profile
+// My profile (public part + private part)
 const { data: profile } = await supabase.from('profiles')
-  .select('id, display_name, avatar_url, university, languages')
+  .select('id, display_name, avatar_url, university, languages, is_verified')
+  .eq('id', user.id).single()
+const { data: priv } = await supabase.from('profile_private')
+  .select('gender, address')
   .eq('id', user.id).single()
 
 // Edit my profile (editing someone else's has no effect)
 await supabase.from('profiles')
   .update({ display_name: 'Alex', university: 'Science Tokyo', languages: ['en', 'ja'] })
+  .eq('id', user.id)
+
+// Edit gender / address (only the user can read or change these)
+await supabase.from('profile_private')
+  .update({ gender: 'female', address: 'Ookayama 1-2-3' })
   .eq('id', user.id)
 
 // Avatar: upload to your own folder, then save the URL
@@ -183,11 +198,17 @@ await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.
 
 // Someone else's public profile (e.g. a seller)
 const { data: seller } = await supabase.from('profiles')
-  .select('display_name, avatar_url, university, languages')
+  .select('display_name, avatar_url, university, languages, is_verified')
   .eq('id', sellerId).single()
 ```
 
-`profiles` columns: `id`, `display_name`, `avatar_url`, `university`, `languages` (text array), `created_at`.
+| Table | Columns |
+|---|---|
+| `profiles` (public) | `id`, `display_name`, `avatar_url`, `university`, `languages` (text array), `is_verified`, `created_at` |
+| `profile_private` (only the user) | `id`, `gender` (`prefer_not_to_say` default / `male` / `female`), `address`, `updated_at` |
+
+- `is_verified` (default `false`) is for a "verified student" badge. Users **cannot** change it themselves; it can only be set from the backend. How verification works is still to be decided.
+- `profile_private` is separate so that gender and address are never visible to other users.
 
 The "university email only" sign-up rule exists but is **turned off**, so any email can sign up. Tell Member 4 if the team decides to turn it on.
 

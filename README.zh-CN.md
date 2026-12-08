@@ -86,7 +86,8 @@ profiles ──< listings >── bundles
 
 | 表 | 存什么 | 谁能读 / 写 |
 |---|---|---|
-| `profiles` | 用户公开资料，注册时自动创建 | 所有人可读；只能改自己的 |
+| `profiles` | 用户公开资料和认证标记，注册时自动创建 | 所有人可读；只能改自己的（`is_verified` 除外） |
+| `profile_private` | 性别和地址，注册时自动创建 | 只有本人 |
 | `listings` | 家具 | 所有人可读（已下架的只有卖家能看）；卖家可写 |
 | `listing_photos` | 照片地址（文件本身在 Storage） | 所有人可读；卖家可写 |
 | `listing_addresses` | 精确交接地址 | 卖家，以及预约已确认的买家 |
@@ -146,11 +147,15 @@ profiles ──< listings >── bundles
 **表：** `profiles` · **认证：** Supabase Auth
 
 ```js
-// 注册：会自动创建一条 profiles 记录
+// 注册：会自动创建 profiles 和 profile_private 记录
 const { data, error } = await supabase.auth.signUp({
   email,
-  password,                                   // 至少 6 位
-  options: { data: { display_name: name } }   // 写入 profiles.display_name
+  password,                       // 至少 6 位
+  options: { data: {
+    display_name: name,           // → profiles.display_name
+    gender,                       // 可选：'prefer_not_to_say' | 'male' | 'female'
+    address                       // 可选 → profile_private.address
+  } }
 })
 
 // 登录 / 退出
@@ -167,14 +172,22 @@ supabase.auth.onAuthStateChange((event, session) => {
 ```
 
 ```js
-// 我的资料
+// 我的资料（公开部分 + 私密部分）
 const { data: profile } = await supabase.from('profiles')
-  .select('id, display_name, avatar_url, university, languages')
+  .select('id, display_name, avatar_url, university, languages, is_verified')
+  .eq('id', user.id).single()
+const { data: priv } = await supabase.from('profile_private')
+  .select('gender, address')
   .eq('id', user.id).single()
 
 // 修改我的资料（改别人的不会生效）
 await supabase.from('profiles')
   .update({ display_name: 'Alex', university: 'Science Tokyo', languages: ['en', 'ja'] })
+  .eq('id', user.id)
+
+// 修改性别 / 地址（只有本人能看、能改）
+await supabase.from('profile_private')
+  .update({ gender: 'female', address: 'Ookayama 1-2-3' })
   .eq('id', user.id)
 
 // 头像：上传到自己的文件夹，再保存地址
@@ -185,11 +198,17 @@ await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.
 
 // 别人的公开资料（例如卖家）
 const { data: seller } = await supabase.from('profiles')
-  .select('display_name, avatar_url, university, languages')
+  .select('display_name, avatar_url, university, languages, is_verified')
   .eq('id', sellerId).single()
 ```
 
-`profiles` 字段：`id`、`display_name`、`avatar_url`、`university`、`languages`（文本数组）、`created_at`。
+| 表 | 字段 |
+|---|---|
+| `profiles`（公开） | `id`、`display_name`、`avatar_url`、`university`、`languages`（文本数组）、`is_verified`、`created_at` |
+| `profile_private`（仅本人） | `id`、`gender`（默认 `prefer_not_to_say` / `male` / `female`）、`address`、`updated_at` |
+
+- `is_verified`（默认 `false`）用来显示"已认证学生"徽章。用户**不能**自己修改，只能由后端设置。具体怎么认证还待确认。
+- `profile_private` 单独成表，是为了让性别和地址不会被其他用户看到。
 
 "只允许大学邮箱注册"的规则已经写好但**目前是关闭的**，任何邮箱都能注册。如果组里决定开启，请告诉成员 4。
 
